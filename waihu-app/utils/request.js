@@ -1,0 +1,248 @@
+/**
+ * 公共请求方法
+ * 包含token处理和错误处理
+ */
+
+// 基础配置
+const BASE_URL = 'http://localhost/dev-api';
+const TOKEN_KEY = 'token';
+
+/**
+ * 获取token
+ */
+function getToken() {
+	return uni.getStorageSync(TOKEN_KEY) || '';
+}
+
+/**
+ * 设置token
+ */
+function setToken(token) {
+	uni.setStorageSync(TOKEN_KEY, token);
+}
+
+/**
+ * 清除token
+ */
+function clearToken() {
+	uni.removeStorageSync(TOKEN_KEY);
+}
+
+/**
+ * 检查是否已登录
+ */
+function isLoggedIn() {
+	return !!getToken();
+}
+
+/**
+ * 跳转到登录页
+ */
+function goToLogin() {
+	uni.showModal({
+		title: '提示',
+		content: '请先登录',
+		showCancel: false,
+		success: () => {
+			uni.navigateTo({
+				url: '/pages/login/login'
+			});
+		}
+	});
+}
+
+/**
+ * 处理响应错误
+ */
+function handleResponseError(error, response) {
+	console.error('请求错误:', error);
+	
+	if (response && response.statusCode) {
+		switch (response.statusCode) {
+			case 401:
+				clearToken();
+				goToLogin();
+				break;
+			case 403:
+				uni.showToast({
+					title: '权限不足',
+					icon: 'none'
+				});
+				break;
+			case 404:
+				uni.showToast({
+					title: '接口不存在',
+					icon: 'none'
+				});
+				break;
+			case 500:
+				uni.showToast({
+					title: '服务器错误',
+					icon: 'none'
+				});
+				break;
+			default:
+				uni.showToast({
+					title: '请求失败',
+					icon: 'none'
+				});
+		}
+	} else {
+		uni.showToast({
+			title: '网络错误',
+			icon: 'none'
+		});
+	}
+}
+
+/**
+ * 通用请求方法
+ * @param {Object} options 请求配置
+ * @param {string} options.url 请求地址
+ * @param {string} options.method 请求方法 GET/POST/PUT/DELETE
+ * @param {Object} options.data 请求数据
+ * @param {Object} options.header 请求头
+ * @param {boolean} options.needAuth 是否需要认证，默认true
+ * @param {boolean} options.showLoading 是否显示加载中，默认true
+ * @param {string} options.loadingText 加载中文字，默认'请求中...'
+ */
+function request(options = {}) {
+	const {
+		url,
+		method = 'GET',
+		data = {},
+		header = {},
+		needAuth = true,
+		showLoading = true,
+		loadingText = '请求中...'
+	} = options;
+
+	// 检查是否需要认证
+	if (needAuth && !isLoggedIn()) {
+		goToLogin();
+		return Promise.reject(new Error('未登录'));
+	}
+
+	// 显示加载中
+	if (showLoading) {
+		uni.showLoading({
+			title: loadingText,
+			mask: true
+		});
+	}
+
+	// 构建完整URL
+	const fullUrl = url.startsWith('http') ? url : BASE_URL + url;
+
+	// 构建请求头
+	const requestHeader = {
+		'Content-Type': 'application/json',
+		...header
+	};
+
+	// 添加token
+	if (needAuth) {
+		requestHeader['Authorization'] = 'Bearer ' + getToken();
+	}
+
+	return new Promise((resolve, reject) => {
+		uni.request({
+			url: fullUrl,
+			method: method,
+			data: data,
+			header: requestHeader,
+			success: (response) => {
+				// 隐藏加载中
+				if (showLoading) {
+					uni.hideLoading();
+				}
+
+				// 检查响应状态
+				if (response.statusCode === 200) {
+					const result = response.data;
+					if (result.code === 200) {
+						resolve(result);
+					} else {
+						// 业务错误 - 不显示toast，让调用方处理
+						reject(new Error(result.msg || '请求失败'));
+					}
+				} else {
+					// HTTP错误
+					handleResponseError(null, response);
+					reject(new Error('HTTP错误: ' + response.statusCode));
+				}
+			},
+			fail: (error) => {
+				// 隐藏加载中
+				if (showLoading) {
+					uni.hideLoading();
+				}
+				
+				// 处理错误
+				handleResponseError(error);
+				reject(error);
+			}
+		});
+	});
+}
+
+/**
+ * GET请求
+ */
+function get(url, data = {}, options = {}) {
+	return request({
+		url,
+		method: 'GET',
+		data,
+		...options
+	});
+}
+
+/**
+ * POST请求
+ */
+function post(url, data = {}, options = {}) {
+	return request({
+		url,
+		method: 'POST',
+		data,
+		...options
+	});
+}
+
+/**
+ * PUT请求
+ */
+function put(url, data = {}, options = {}) {
+	return request({
+		url,
+		method: 'PUT',
+		data,
+		...options
+	});
+}
+
+/**
+ * DELETE请求
+ */
+function del(url, data = {}, options = {}) {
+	return request({
+		url,
+		method: 'DELETE',
+		data,
+		...options
+	});
+}
+
+export {
+	request,
+	get,
+	post,
+	put,
+	del,
+	getToken,
+	setToken,
+	clearToken,
+	isLoggedIn,
+	goToLogin
+};

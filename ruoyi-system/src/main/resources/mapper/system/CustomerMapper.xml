@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CustomerMapper">
+    
+    <resultMap type="Customer" id="CustomerResult">
+        <result property="id"    column="id"    />
+        <result property="customerName"    column="customer_name"    />
+        <result property="phone"    column="phone"    />
+        <result property="batchNo"    column="batch_no"    />
+        <result property="tags"    column="tags"    />
+        <result property="smsStatus"    column="sms_status"    />
+        <result property="consumptionAmount"    column="consumption_amount"    />
+        <result property="userId"    column="user_id"    />
+        <result property="groupUserId"    column="group_user_id"    />
+        <result property="remark"    column="remark"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectCustomerVo">
+        select id, customer_name, phone, batch_no, tags, sms_status, consumption_amount, user_id, group_user_id, remark, create_by, create_time, update_by, update_time from customer
+    </sql>
+
+    <select id="selectCustomerList" parameterType="Customer" resultMap="CustomerResult">
+        <include refid="selectCustomerVo"/>
+        <where>  
+            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
+            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
+            <if test="tags != null  and tags != ''"> and tags = #{tags}</if>
+            <if test="smsStatus != null  and smsStatus != ''"> and sms_status = #{smsStatus}</if>
+            <if test="consumptionAmount != null "> and consumption_amount = #{consumptionAmount}</if>
+            <if test="userId != null "> and user_id = #{userId}</if>
+            <if test="groupUserId != null "> and group_user_id = #{groupUserId}</if>
+        </where>
+    </select>
+    
+    <select id="selectCustomerById" parameterType="Long" resultMap="CustomerResult">
+        <include refid="selectCustomerVo"/>
+        where id = #{id}
+    </select>
+
+    <insert id="insertCustomer" parameterType="Customer" useGeneratedKeys="true" keyProperty="id">
+        insert into customer
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name,</if>
+            <if test="phone != null and phone != ''">phone,</if>
+            <if test="batchNo != null">batch_no,</if>
+            <if test="tags != null">tags,</if>
+            <if test="smsStatus != null">sms_status,</if>
+            <if test="consumptionAmount != null">consumption_amount,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="groupUserId != null">group_user_id,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">#{customerName},</if>
+            <if test="phone != null and phone != ''">#{phone},</if>
+            <if test="batchNo != null">#{batchNo},</if>
+            <if test="tags != null">#{tags},</if>
+            <if test="smsStatus != null">#{smsStatus},</if>
+            <if test="consumptionAmount != null">#{consumptionAmount},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="groupUserId != null">#{groupUserId},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateCustomer" parameterType="Customer">
+        update customer
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerName != null and customerName != ''">customer_name = #{customerName},</if>
+            <if test="phone != null and phone != ''">phone = #{phone},</if>
+            <if test="batchNo != null">batch_no = #{batchNo},</if>
+            <if test="tags != null">tags = #{tags},</if>
+            <if test="smsStatus != null">sms_status = #{smsStatus},</if>
+            <if test="consumptionAmount != null">consumption_amount = #{consumptionAmount},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="groupUserId != null">group_user_id = #{groupUserId},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteCustomerById" parameterType="Long">
+        delete from customer where id = #{id}
+    </delete>
+
+    <delete id="deleteCustomerByIds" parameterType="String">
+        delete from customer where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

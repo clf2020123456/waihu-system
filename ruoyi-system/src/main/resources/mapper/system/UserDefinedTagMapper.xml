@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.UserDefinedTagMapper">
+
+    <resultMap type="UserDefinedTag" id="UserDefinedTagResult">
+        <result property="id"    column="id"    />
+        <result property="tagName"    column="tag_name"    />
+        <result property="userId"    column="user_id"    />
+        <result property="groupUserId"    column="group_user_id"    />
+        <result property="remark"    column="remark"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectUserDefinedTagVo">
+        select id, tag_name, user_id, group_user_id, remark, create_by, create_time, update_by, update_time from user_defined_tag
+    </sql>
+
+    <select id="selectUserDefinedTagById" parameterType="Long" resultMap="UserDefinedTagResult">
+        <include refid="selectUserDefinedTagVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectUserDefinedTagList" parameterType="UserDefinedTag" resultMap="UserDefinedTagResult">
+        <include refid="selectUserDefinedTagVo"/>
+        <where>
+            <if test="tagName != null and tagName != ''">
+                AND tag_name like concat('%', #{tagName}, '%')
+            </if>
+            <if test="userId != null">
+                AND user_id = #{userId}
+            </if>
+            <if test="groupUserId != null">
+                AND group_user_id = #{groupUserId}
+            </if>
+        </where>
+    </select>
+
+    <select id="selectUserDefinedTagsByUserId" parameterType="Long" resultMap="UserDefinedTagResult">
+        <include refid="selectUserDefinedTagVo"/>
+        where user_id = #{userId}
+        order by create_time desc
+    </select>
+
+    <insert id="insertUserDefinedTag" parameterType="UserDefinedTag" useGeneratedKeys="true" keyProperty="id">
+        insert into user_defined_tag
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="tagName != null and tagName != ''">tag_name,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="groupUserId != null">group_user_id,</if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="tagName != null and tagName != ''">#{tagName},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="groupUserId != null">#{groupUserId},</if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateUserDefinedTag" parameterType="UserDefinedTag">
+        update user_defined_tag
+        <set>
+            <if test="tagName != null and tagName != ''">tag_name = #{tagName},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="groupUserId != null">group_user_id = #{groupUserId},</if>
+            <if test="remark != null">remark = #{remark},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteUserDefinedTagById" parameterType="Long">
+        delete from user_defined_tag where id = #{id}
+    </delete>
+
+    <delete id="deleteUserDefinedTagByIds" parameterType="Long[]">
+        delete from user_defined_tag where id in 
+        <foreach collection="array" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

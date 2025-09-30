@@ -1,0 +1,98 @@
+{
+	"pages": [
+		{
+			"path": "pages/index/index",
+			"style": {
+				"navigationBarTitleText": "首页"
+			}
+		},
+		{
+			"path": "pages/sms/sms",
+			"style": {
+				"navigationBarTitleText": "短信"
+			}
+		},
+		{
+			"path": "pages/callHistory/callHistory",
+			"style": {
+				"navigationBarTitleText": "历史通话"
+			}
+		},
+		{
+			"path": "pages/smsHistory/smsHistory",
+			"style": {
+				"navigationBarTitleText": "历史短信"
+			}
+		},
+		{
+			"path": "pages/crm/crm",
+			"style": {
+				"navigationBarTitleText": "CRM"
+			}
+		},
+		{
+			"path": "pages/profile/profile",
+			"style": {
+				"navigationBarTitleText": "我的"
+			}
+		},
+		{
+			"path": "pages/login/login",
+			"style": {
+				"navigationBarTitleText": "登录",
+				"navigationStyle": "custom"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "外呼系统",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F8F8F8"
+	},
+	"tabBar": {
+		"color": "#7A7E83",
+		"selectedColor": "#3cc51f",
+		"borderStyle": "black",
+		"backgroundColor": "#ffffff",
+		"list": [
+			{
+				"pagePath": "pages/index/index",
+				"iconPath": "static/tabbar/home.png",
+				"selectedIconPath": "static/tabbar/home-active.png",
+				"text": "首页"
+			},
+			{
+				"pagePath": "pages/sms/sms",
+				"iconPath": "static/tabbar/sms.png",
+				"selectedIconPath": "static/tabbar/sms-active.png",
+				"text": "短信"
+			},
+			{
+				"pagePath": "pages/callHistory/callHistory",
+				"iconPath": "static/tabbar/call.png",
+				"selectedIconPath": "static/tabbar/call-active.png",
+				"text": "历史通话"
+			},
+			{
+				"pagePath": "pages/smsHistory/smsHistory",
+				"iconPath": "static/tabbar/sms-history.png",
+				"selectedIconPath": "static/tabbar/sms-history-active.png",
+				"text": "历史短信"
+			},
+			{
+				"pagePath": "pages/crm/crm",
+				"iconPath": "static/tabbar/crm.png",
+				"selectedIconPath": "static/tabbar/crm-active.png",
+				"text": "CRM"
+			},
+			{
+				"pagePath": "pages/profile/profile",
+				"iconPath": "static/tabbar/profile.png",
+				"selectedIconPath": "static/tabbar/profile-active.png",
+				"text": "我的"
+			}
+		]
+	},
+	"uniIdRouter": {}
+}

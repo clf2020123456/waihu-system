@@ -34,6 +34,30 @@ public class TaskCustomerRelation extends BaseEntity
     @Excel(name = "类型", readConverterExp = "1=电话,2=短信")
     private String type;
 
+    /** 客户名称 */
+    @Excel(name = "客户名称")
+    private String customerName;
+
+    /** 手机号码 */
+    @Excel(name = "手机号码")
+    private String phone;
+
+    /** 批次号 */
+    @Excel(name = "批次号")
+    private String batchNo;
+
+    /** 标签 */
+    @Excel(name = "标签")
+    private String tags;
+
+    /** 短信状态 */
+    @Excel(name = "短信状态")
+    private String smsStatus;
+
+    /** 消费金额 */
+    @Excel(name = "消费金额")
+    private Long consumptionAmount;
+
     public void setId(Long id) 
     {
         this.id = id;
@@ -84,6 +108,66 @@ public class TaskCustomerRelation extends BaseEntity
         return type;
     }
 
+    public void setCustomerName(String customerName)
+    {
+        this.customerName = customerName;
+    }
+
+    public String getCustomerName()
+    {
+        return customerName;
+    }
+
+    public void setPhone(String phone)
+    {
+        this.phone = phone;
+    }
+
+    public String getPhone()
+    {
+        return phone;
+    }
+
+    public void setBatchNo(String batchNo)
+    {
+        this.batchNo = batchNo;
+    }
+
+    public String getBatchNo()
+    {
+        return batchNo;
+    }
+
+    public void setTags(String tags)
+    {
+        this.tags = tags;
+    }
+
+    public String getTags()
+    {
+        return tags;
+    }
+
+    public void setSmsStatus(String smsStatus)
+    {
+        this.smsStatus = smsStatus;
+    }
+
+    public String getSmsStatus()
+    {
+        return smsStatus;
+    }
+
+    public void setConsumptionAmount(Long consumptionAmount)
+    {
+        this.consumptionAmount = consumptionAmount;
+    }
+
+    public Long getConsumptionAmount()
+    {
+        return consumptionAmount;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -92,6 +176,12 @@ public class TaskCustomerRelation extends BaseEntity
             .append("taskId", getTaskId())
             .append("status", getStatus())
             .append("type", getType())
+            .append("customerName", getCustomerName())
+            .append("phone", getPhone())
+            .append("batchNo", getBatchNo())
+            .append("tags", getTags())
+            .append("smsStatus", getSmsStatus())
+            .append("consumptionAmount", getConsumptionAmount())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())
             .append("updateBy", getUpdateBy())

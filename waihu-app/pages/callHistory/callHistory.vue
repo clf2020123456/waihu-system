@@ -34,7 +34,7 @@
 
 <script>
 	// 导入通话记录API
-	const callRecordApi = require('../../api/callRecord.js');
+	import callRecordApi from '../../api/callRecord.js';
 		export default {
 		data() {
 			return {

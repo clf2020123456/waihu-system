@@ -17,17 +17,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"    column="remark"    />
     </resultMap>
 
+    <!-- 关联客户信息的ResultMap -->
+    <resultMap type="TaskCustomerRelation" id="TaskCustomerRelationWithCustomerResult" extends="TaskCustomerRelationResult">
+        <result property="customerName"    column="customer_name"    />
+        <result property="phone"    column="phone"    />
+        <result property="batchNo"    column="batch_no"    />
+        <result property="tags"    column="tags"    />
+        <result property="smsStatus"    column="sms_status"    />
+        <result property="consumptionAmount"    column="consumption_amount"    />
+    </resultMap>
+
     <sql id="selectTaskCustomerRelationVo">
         select id, customer_id, task_id, status, type, create_by, create_time, update_by, update_time, remark from task_customer_relation
     </sql>
 
-    <select id="selectTaskCustomerRelationList" parameterType="TaskCustomerRelation" resultMap="TaskCustomerRelationResult">
-        <include refid="selectTaskCustomerRelationVo"/>
+    <select id="selectTaskCustomerRelationList" parameterType="TaskCustomerRelation" resultMap="TaskCustomerRelationWithCustomerResult">
+        select tcr.id, tcr.customer_id, tcr.task_id, tcr.status, tcr.type, 
+               tcr.create_by, tcr.create_time, tcr.update_by, tcr.update_time, tcr.remark,
+               c.customer_name, c.phone, c.batch_no, c.tags, c.sms_status, c.consumption_amount
+        from task_customer_relation tcr
+        left join customer c on tcr.customer_id = c.id
         <where>  
-            <if test="customerId != null "> and customer_id = #{customerId}</if>
-            <if test="taskId != null "> and task_id = #{taskId}</if>
-            <if test="status != null  and status != ''"> and status = #{status}</if>
-            <if test="type != null  and type != ''"> and type = #{type}</if>
+            <if test="customerId != null "> and tcr.customer_id = #{customerId}</if>
+            <if test="taskId != null "> and tcr.task_id = #{taskId}</if>
+            <if test="status != null  and status != ''"> and tcr.status = #{status}</if>
+            <if test="type != null  and type != ''"> and tcr.type = #{type}</if>
         </where>
     </select>
     

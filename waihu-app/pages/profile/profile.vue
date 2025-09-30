@@ -1,48 +1,86 @@
 <template>
 	<view class="container">
+		<!-- 背景装饰 -->
+		<view class="bg-decoration">
+			<view class="circle circle-1"></view>
+			<view class="circle circle-2"></view>
+			<view class="circle circle-3"></view>
+		</view>
+		
 		<view class="content">
 			<!-- 未登录状态 -->
 			<view v-if="!isLoggedIn" class="login-section">
+				<view class="login-icon">
+					<view class="icon-wrapper">
+						<text class="icon">👤</text>
+					</view>
+				</view>
 				<view class="login-prompt">
-					<text class="prompt-text">请先登录</text>
-					<button @click="goToLogin" class="login-btn">点击登录</button>
+					<text class="prompt-title">欢迎使用外呼系统</text>
+					<text class="prompt-text">请先登录以查看个人信息和工作统计</text>
+					<button @click="goToLogin" class="login-btn">
+						<text class="btn-text">立即登录</text>
+					</button>
 				</view>
 			</view>
 			
 			<!-- 已登录状态 -->
 			<view v-else class="user-section">
-				<view class="user-info">
-					<text class="welcome">欢迎，{{ userInfo.nickName || userInfo.userName }}</text>
+				<!-- 用户信息区域 -->
+				<view class="user-header">
+					<view class="user-info">
+						<text class="user-name">{{ userInfo.nickName || userInfo.userName }}</text>
+					</view>
 				</view>
 				
 				<!-- 统计信息 -->
 				<view class="stats-section">
-					<view class="stats-title">
-						<text class="stats-title-text">通话统计</text>
+					<view class="section-header">
+						<text class="section-title">工作统计</text>
 					</view>
 					<view class="stats-grid">
 						<view class="stats-item">
+							<view class="stats-icon-wrapper">
+								<text class="stats-icon">📞</text>
+							</view>
 							<text class="stats-number">{{ callStats.totalDuration || '0' }}</text>
-							<text class="stats-label">通话总时长(分钟)</text>
+							<text class="stats-label">通话时长(分钟)</text>
 						</view>
 						<view class="stats-item">
+							<view class="stats-icon-wrapper">
+								<text class="stats-icon">📱</text>
+							</view>
 							<text class="stats-number">{{ callStats.totalCalls || '0' }}</text>
 							<text class="stats-label">拨号总数</text>
 						</view>
 						<view class="stats-item">
+							<view class="stats-icon-wrapper">
+								<text class="stats-icon">✅</text>
+							</view>
 							<text class="stats-number">{{ callStats.answeredCalls || '0' }}</text>
 							<text class="stats-label">接听数</text>
 						</view>
 						<view class="stats-item">
+							<view class="stats-icon-wrapper">
+								<text class="stats-icon">❌</text>
+							</view>
 							<text class="stats-number">{{ callStats.rejectedCalls || '0' }}</text>
 							<text class="stats-label">拒绝数</text>
 						</view>
 					</view>
 				</view>
 				
-				<view class="menu-list">
-					<view class="menu-item logout" @click="handleLogout">
-						<text class="menu-text">退出登录</text>
+				<!-- 功能菜单 -->
+				<view class="menu-section">
+					<view class="section-header">
+						<text class="section-title">账户管理</text>
+					</view>
+					<view class="menu-list">
+						<view class="menu-item logout" @click="handleLogout">
+							<view class="menu-icon">🚪</view>
+							<text class="menu-text">退出登录</text>
+							<view class="menu-arrow">›</view>
+						</view>
 					</view>
 				</view>
 			</view>
@@ -162,6 +200,12 @@
 				uni.navigateTo({
 					url: '/pages/settings/settings'
 				});
+			},
+			
+			// 获取用户姓名首字母
+			getUserInitial() {
+				const name = this.userInfo.nickName || this.userInfo.userName || '用户';
+				return name.charAt(0).toUpperCase();
 			}
 		}
 	}

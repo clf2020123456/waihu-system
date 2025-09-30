@@ -2,6 +2,9 @@ package com.ruoyi.system.controller;
 
 import java.util.List;
 import javax.servlet.http.HttpServletResponse;
+
+import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
@@ -23,7 +27,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
 
 /**
  * 客户Controller
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -50,13 +54,57 @@ public class CustomerController extends BaseController
      * 导出客户列表
      */
     @PreAuthorize("@ss.hasPermi('system:customer:export')")
-    @Log(title = "客户", businessType = BusinessType.EXPORT)
+    @Log(title = "客户管理", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
     public void export(HttpServletResponse response, Customer customer)
     {
         List<Customer> list = customerService.selectCustomerList(customer);
         ExcelUtil<Customer> util = new ExcelUtil<Customer>(Customer.class);
         util.exportExcel(response, list, "客户数据");
+    }
+
+    /**
+     * 下载导入模板
+     */
+    @PreAuthorize("@ss.hasPermi('system:customer:import')")
+    @GetMapping("/importTemplate")
+    public void importTemplate(HttpServletResponse response)
+    {
+        ExcelUtil<Customer> util = new ExcelUtil<Customer>(Customer.class);
+        util.importTemplateExcel(response, "客户数据导入模板");
+    }
+
+    /**
+     * 导入客户数据
+     */
+    @PreAuthorize("@ss.hasPermi('system:customer:import')")
+    @Log(title = "客户管理", businessType = BusinessType.IMPORT)
+    @PostMapping("/import")
+    public AjaxResult importCustomer(MultipartFile file)
+    {
+        try
+        {
+            ExcelUtil<Customer> util = new ExcelUtil<Customer>(Customer.class);
+            List<Customer> customerList = util.importExcel(file.getInputStream());
+
+            // 批量插入客户数据
+            int successNum = 0;
+            for (Customer customer : customerList)
+            {
+                // 检查必填字段
+                if (StringUtils.isNotEmpty(customer.getCustomerName()) && StringUtils.isNotEmpty(customer.getPhone()))
+                {
+                    customerService.insertCustomer(customer);
+                    successNum++;
+                }
+            }
+
+            return AjaxResult.success("导入成功，共导入" + successNum + "条有效数据");
+        }
+        catch (Exception e)
+        {
+            return AjaxResult.error("导入失败：" + e.getMessage());
+        }
     }
 
     /**
@@ -77,6 +125,7 @@ public class CustomerController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody Customer customer)
     {
+        customer.setUserId(SecurityUtils.getUserId());
         return toAjax(customerService.insertCustomer(customer));
     }
 

@@ -7,11 +7,17 @@
 			}
 		},
 		{
-			"path": "pages/sms/sms",
+			"path": "pages/taskDetail/taskDetail",
 			"style": {
-				"navigationBarTitleText": "短信"
+				"navigationBarTitleText": "任务详情"
 			}
 		},
+		// {
+		// 	"path": "pages/sms/sms",
+		// 	"style": {
+		// 		"navigationBarTitleText": "短信"
+		// 	}
+		// },
 		{
 			"path": "pages/callHistory/callHistory",
 			"style": {
@@ -62,12 +68,12 @@
 				"selectedIconPath": "static/tabbar/home-active.png",
 				"text": "首页"
 			},
-			{
-				"pagePath": "pages/sms/sms",
-				"iconPath": "static/tabbar/sms.png",
-				"selectedIconPath": "static/tabbar/sms-active.png",
-				"text": "短信"
-			},
+			// {
+			// 	"pagePath": "pages/sms/sms",
+			// 	"iconPath": "static/tabbar/sms.png",
+			// 	"selectedIconPath": "static/tabbar/sms-active.png",
+			// 	"text": "短信"
+			// },
 			{
 				"pagePath": "pages/callHistory/callHistory",
 				"iconPath": "static/tabbar/call.png",

@@ -4,7 +4,7 @@
  */
 
 // 基础配置
-const BASE_URL = 'http://localhost/dev-api';
+const BASE_URL = 'http://localhost:8080';
 const TOKEN_KEY = 'token';
 
 /**

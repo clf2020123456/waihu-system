@@ -1,9 +1,11 @@
 <template>
   <view class="container">
     <view class="header">
-      <text class="title">任务详情</text>
       <button class="auto-call-btn" :class="isAutoCalling ? 'calling' : ''" @click="toggleAutoCall">
         {{ isAutoCalling ? '停止拨号' : '一键拨号' }}
+      </button>
+      <button class="sms-btn" @click="showSmsDialog">
+        批量短信
       </button>
     </view>
     
@@ -40,11 +42,39 @@
         </view>
       </view>
     </view>
+    
+    <!-- 批量短信编辑弹窗 -->
+    <view v-if="smsDialogVisible" class="sms-popup-overlay">
+      <view class="sms-popup-content">
+        <view class="sms-dialog">
+          <view class="sms-title">批量发送短信</view>
+          <view class="task-info-brief">
+            <text class="info-text">发送数量：{{ currentTask?.customerCount || 0 }}条</text>
+          </view>
+          <view class="sms-input-container">
+            <textarea
+              class="sms-input"
+              v-model="smsContent"
+              placeholder="请输入短信内容..."
+              placeholder-style="color: #8e8e93;"
+              :maxlength="maxSmsLength"
+              show-confirm-bar="false"
+            ></textarea>
+            <view class="char-count">{{ smsContent.length }}/{{ maxSmsLength }}</view>
+          </view>
+          <view class="dialog-buttons">
+            <view class="dialog-btn cancel-btn" @click="smsDialogVisible = false">取消</view>
+            <view class="dialog-btn confirm-btn" @click="sendBatchSms">发送</view>
+          </view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
 <script>
   import { getTaskDetail, getTaskCustomerList } from '@/api/task.js';
+import { post } from '@/utils/request.js';
   
   export default {
     data() {
@@ -57,8 +87,130 @@
         isAutoCalling: false,
         currentCallIndex: -1,
         isInCall: false,
-        callTimer: null
+        callTimer: null,
+        
+        // 批量短信相关状态
+        smsDialogVisible: false,
+        smsContent: '',
+        maxSmsLength: 70,
+        currentTask: null
       }
+  
+  /* 批量短信弹窗样式 */
+  .sms-popup-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 999;
+  }
+  
+  .sms-popup-content {
+    width: 90%;
+    max-width: 600rpx;
+    background-color: #ffffff;
+    border-radius: 24rpx;
+    overflow: hidden;
+    box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.2);
+  }
+  
+  .sms-dialog {
+    padding: 32rpx;
+  }
+  
+  .sms-title {
+    font-size: 36rpx;
+    font-weight: 700;
+    color: #2c3e50;
+    text-align: center;
+    margin-bottom: 24rpx;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  
+  .task-info-brief {
+    background: rgba(102, 126, 234, 0.05);
+    padding: 16rpx;
+    border-radius: 16rpx;
+    margin-bottom: 24rpx;
+  }
+  
+  .info-text {
+    font-size: 26rpx;
+    color: #7f8c8d;
+    display: block;
+    text-align: center;
+  }
+  
+  .sms-input-container {
+    position: relative;
+    margin-bottom: 32rpx;
+  }
+  
+  .sms-input {
+    width: 100%;
+    height: 300rpx;
+    padding: 20rpx;
+    border: 2rpx solid rgba(102, 126, 234, 0.2);
+    border-radius: 16rpx;
+    font-size: 28rpx;
+    color: #2c3e50;
+    background-color: rgba(255, 255, 255, 0.8);
+    resize: none;
+    box-sizing: border-box;
+  }
+  
+  .char-count {
+    position: absolute;
+    right: 20rpx;
+    bottom: 10rpx;
+    font-size: 22rpx;
+    color: #7f8c8d;
+    background-color: rgba(255, 255, 255, 0.8);
+    padding: 4rpx 12rpx;
+    border-radius: 12rpx;
+  }
+  
+  .dialog-buttons {
+    display: flex;
+    justify-content: space-between;
+  }
+  
+  .dialog-btn {
+    flex: 1;
+    padding: 20rpx;
+    font-size: 28rpx;
+    font-weight: 600;
+    text-align: center;
+    border-radius: 16rpx;
+    transition: all 0.3s ease;
+    margin: 0 8rpx;
+  }
+  
+  .cancel-btn {
+    background-color: #ecf0f1;
+    color: #7f8c8d;
+  }
+  
+  .cancel-btn:active {
+    background-color: #bdc3c7;
+  }
+  
+  .confirm-btn {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    color: #ffffff;
+  }
+  
+  .confirm-btn:active {
+    opacity: 0.9;
+  }
     },
     onHide() {
       // 页面隐藏时停止自动拨号
@@ -285,6 +437,78 @@
         return statusMap[status] || '未知';
       },
       
+      // 显示短信编辑弹窗
+      showSmsDialog() {
+        this.currentTask = {
+          id: this.taskId,
+          customerCount: this.customerList.length
+        };
+        this.smsContent = '';
+        this.smsDialogVisible = true;
+      },
+      
+      // 发送批量短信
+      async sendBatchSms() {
+        if (!this.currentTask) {
+          uni.showToast({
+            title: '任务信息错误',
+            icon: 'none'
+          });
+          this.smsDialogVisible = false;
+          return;
+        }
+        
+        if (!this.smsContent.trim()) {
+          uni.showToast({
+            title: '短信内容不能为空',
+            icon: 'none'
+          });
+          return;
+        }
+        
+        if (this.smsContent.length > this.maxSmsLength) {
+          uni.showToast({
+            title: `短信内容不能超过${this.maxSmsLength}个字符`,
+            icon: 'none'
+          });
+          return;
+        }
+        
+        try {
+          // 显示加载提示
+          uni.showLoading({
+            title: '发送中...'
+          });
+          
+          // 调用后端API发送批量短信
+          const response = await post('/system/sms/sendBatch', {
+            taskId: this.currentTask.id,
+            content: this.smsContent
+          });
+          
+          if (response.code === 200) {
+            uni.showToast({
+              title: '发送成功',
+              icon: 'success'
+            });
+            this.smsDialogVisible = false;
+          } else {
+            uni.showToast({
+              title: response.msg || '发送失败',
+              icon: 'none'
+            });
+          }
+        } catch (error) {
+          console.error('发送短信失败:', error);
+          uni.showToast({
+            title: error.message || '发送失败',
+            icon: 'none'
+          });
+        } finally {
+          uni.hideLoading();
+        }
+      },
+       
 
     }
   }
@@ -306,9 +530,43 @@
     top: 0;
     z-index: 100;
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     align-items: center;
     box-shadow: 0 4rpx 16rpx rgba(102, 126, 234, 0.2);
+  }
+  
+  .sms-btn {
+    background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    color: #ffffff;
+    padding: 16rpx 28rpx;
+    border-radius: 20rpx;
+    font-size: 26rpx;
+    font-weight: 600;
+    border: none;
+    box-shadow: 0 4rpx 12rpx rgba(79, 172, 254, 0.3);
+    transition: all 0.3s ease;
+    margin-right: 16rpx;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .sms-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+    transition: left 0.5s;
+  }
+  
+  .sms-btn:active::before {
+    left: 100%;
+  }
+  
+  .sms-btn:active {
+    transform: scale(0.95);
   }
   
   .title {

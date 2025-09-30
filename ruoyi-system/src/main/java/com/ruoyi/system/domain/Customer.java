@@ -8,7 +8,7 @@ import com.ruoyi.common.core.domain.BaseEntity;
 
 /**
  * 客户对象 customer
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -32,11 +32,11 @@ public class Customer extends BaseEntity
     private String batchNo;
 
     /** 标签（多个标签用逗号分隔） */
-    @Excel(name = "标签", readConverterExp = "多=个标签用逗号分隔")
+//    @Excel(name = "标签", readConverterExp = "多=个标签用逗号分隔")
     private String tags;
 
     /** 短信状态（0未发送 1已发送 2发送失败） */
-    @Excel(name = "短信状态", readConverterExp = "0=未发送,1=已发送,2=发送失败")
+//    @Excel(name = "短信状态", readConverterExp = "0=未发送,1=已发送,2=发送失败")
     private String smsStatus;
 
     /** 消费金额 */
@@ -44,99 +44,99 @@ public class Customer extends BaseEntity
     private BigDecimal consumptionAmount;
 
     /** 所属用户ID */
-    @Excel(name = "所属用户ID")
+//    @Excel(name = "所属用户ID")
     private Long userId;
 
     /** 所属集团用户ID */
-    @Excel(name = "所属集团用户ID")
+//    @Excel(name = "所属集团用户ID")
     private Long groupUserId;
 
-    public void setId(Long id) 
+    public void setId(Long id)
     {
         this.id = id;
     }
 
-    public Long getId() 
+    public Long getId()
     {
         return id;
     }
 
-    public void setCustomerName(String customerName) 
+    public void setCustomerName(String customerName)
     {
         this.customerName = customerName;
     }
 
-    public String getCustomerName() 
+    public String getCustomerName()
     {
         return customerName;
     }
 
-    public void setPhone(String phone) 
+    public void setPhone(String phone)
     {
         this.phone = phone;
     }
 
-    public String getPhone() 
+    public String getPhone()
     {
         return phone;
     }
 
-    public void setBatchNo(String batchNo) 
+    public void setBatchNo(String batchNo)
     {
         this.batchNo = batchNo;
     }
 
-    public String getBatchNo() 
+    public String getBatchNo()
     {
         return batchNo;
     }
 
-    public void setTags(String tags) 
+    public void setTags(String tags)
     {
         this.tags = tags;
     }
 
-    public String getTags() 
+    public String getTags()
     {
         return tags;
     }
 
-    public void setSmsStatus(String smsStatus) 
+    public void setSmsStatus(String smsStatus)
     {
         this.smsStatus = smsStatus;
     }
 
-    public String getSmsStatus() 
+    public String getSmsStatus()
     {
         return smsStatus;
     }
 
-    public void setConsumptionAmount(BigDecimal consumptionAmount) 
+    public void setConsumptionAmount(BigDecimal consumptionAmount)
     {
         this.consumptionAmount = consumptionAmount;
     }
 
-    public BigDecimal getConsumptionAmount() 
+    public BigDecimal getConsumptionAmount()
     {
         return consumptionAmount;
     }
 
-    public void setUserId(Long userId) 
+    public void setUserId(Long userId)
     {
         this.userId = userId;
     }
 
-    public Long getUserId() 
+    public Long getUserId()
     {
         return userId;
     }
 
-    public void setGroupUserId(Long groupUserId) 
+    public void setGroupUserId(Long groupUserId)
     {
         this.groupUserId = groupUserId;
     }
 
-    public Long getGroupUserId() 
+    public Long getGroupUserId()
     {
         return groupUserId;
     }

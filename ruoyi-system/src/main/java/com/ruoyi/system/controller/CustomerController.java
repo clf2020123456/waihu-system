@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.annotation.Log;
@@ -43,8 +44,25 @@ public class CustomerController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:customer:list')")
     @GetMapping("/list")
-    public TableDataInfo list(Customer customer)
+    public TableDataInfo list(@RequestParam(required = false) Integer pageNum, 
+                             @RequestParam(required = false) Integer pageSize, 
+                             @RequestParam(required = false) String customerName, 
+                             @RequestParam(required = false) String phone, 
+                             @RequestParam(required = false) String[] tags)
     {
+        // 创建Customer对象并设置查询条件
+        Customer customer = new Customer();
+        if (StringUtils.isNotEmpty(customerName)) {
+            customer.setCustomerName(customerName);
+        }
+        if (StringUtils.isNotEmpty(phone)) {
+            customer.setPhone(phone);
+        }
+        // 处理tags参数，将数组转为逗号分隔的字符串
+        if (tags != null && tags.length > 0) {
+            customer.setTags(String.join(",", tags));
+        }
+        
         startPage();
         List<Customer> list = customerService.selectCustomerList(customer);
         return getDataTable(list);

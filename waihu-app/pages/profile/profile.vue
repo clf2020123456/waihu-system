@@ -1,85 +1,79 @@
 <template>
 	<view class="container">
-		<!-- 背景装饰 -->
-		<view class="bg-decoration">
-			<view class="circle circle-1"></view>
-			<view class="circle circle-2"></view>
-			<view class="circle circle-3"></view>
-		</view>
+		<!-- 渐变背景 -->
+		<view class="gradient-bg"></view>
 		
 		<view class="content">
 			<!-- 未登录状态 -->
 			<view v-if="!isLoggedIn" class="login-section">
 				<view class="login-icon">
-					<view class="icon-wrapper">
-						<text class="icon">👤</text>
-					</view>
+					<text class="icon">👤</text>
 				</view>
-				<view class="login-prompt">
-					<text class="prompt-title">欢迎使用外呼系统</text>
-					<text class="prompt-text">请先登录以查看个人信息和工作统计</text>
-					<button @click="goToLogin" class="login-btn">
-						<text class="btn-text">立即登录</text>
-					</button>
-				</view>
+				<text class="welcome-text">欢迎使用外呼系统</text>
+				<text class="prompt-text">请先登录以查看个人信息和工作统计</text>
+				<button @click="goToLogin" class="login-btn">立即登录</button>
 			</view>
 			
 			<!-- 已登录状态 -->
 			<view v-else class="user-section">
 				<!-- 用户信息区域 -->
 				<view class="user-header">
+					<view class="avatar">
+						<text class="avatar-text">{{ getUserInitial() }}</text>
+					</view>
 					<view class="user-info">
 						<text class="user-name">{{ userInfo.nickName || userInfo.userName }}</text>
+						<text class="user-role">坐席</text>
 					</view>
 				</view>
 				
-				<!-- 统计信息 -->
-				<view class="stats-section">
-					<view class="section-header">
-						<text class="section-title">工作统计</text>
-					</view>
+				<!-- 统计信息卡片 -->
+				<view class="stats-card">
+					<text class="card-title">今日工作统计</text>
 					<view class="stats-grid">
 						<view class="stats-item">
-							<view class="stats-icon-wrapper">
-								<text class="stats-icon">📞</text>
-							</view>
-							<text class="stats-number">{{ callStats.totalDuration || '0' }}</text>
-							<text class="stats-label">通话时长(分钟)</text>
-						</view>
-						<view class="stats-item">
-							<view class="stats-icon-wrapper">
-								<text class="stats-icon">📱</text>
-							</view>
 							<text class="stats-number">{{ callStats.totalCalls || '0' }}</text>
 							<text class="stats-label">拨号总数</text>
 						</view>
+						<view class="stats-divider"></view>
 						<view class="stats-item">
-							<view class="stats-icon-wrapper">
-								<text class="stats-icon">✅</text>
-							</view>
-							<text class="stats-number">{{ callStats.answeredCalls || '0' }}</text>
-							<text class="stats-label">接听数</text>
+							<text class="stats-number success">{{ callStats.answeredCalls || '0' }}</text>
+							<text class="stats-label">接通数</text>
 						</view>
+						<view class="stats-divider"></view>
 						<view class="stats-item">
-							<view class="stats-icon-wrapper">
-								<text class="stats-icon">❌</text>
-							</view>
-							<text class="stats-number">{{ callStats.rejectedCalls || '0' }}</text>
-							<text class="stats-label">拒绝数</text>
+							<text class="stats-number warning">{{ callStats.rejectedCalls || '0' }}</text>
+							<text class="stats-label">未接通</text>
+						</view>
+						<view class="stats-divider"></view>
+						<view class="stats-item">
+							<text class="stats-number">{{ callStats.totalDuration || '0' }}</text>
+							<text class="stats-label">通话时长(分钟)</text>
 						</view>
 					</view>
 				</view>
 				
 				<!-- 功能菜单 -->
 				<view class="menu-section">
-					<view class="section-header">
-						<text class="section-title">账户管理</text>
-					</view>
 					<view class="menu-list">
+						<view class="menu-item" @click="goToCallHistory">
+							<view class="menu-icon">📞</view>
+							<text class="menu-text">通话记录</text>
+							<view class="menu-arrow">→</view>
+						</view>
+						<view class="menu-item" @click="goToCustomerList">
+							<view class="menu-icon">👥</view>
+							<text class="menu-text">客户管理</text>
+							<view class="menu-arrow">→</view>
+						</view>
+						<view class="menu-item" @click="goToSmsHistory">
+							<view class="menu-icon">📧</view>
+							<text class="menu-text">短信记录</text>
+							<view class="menu-arrow">→</view>
+						</view>
 						<view class="menu-item logout" @click="handleLogout">
 							<view class="menu-icon">🚪</view>
 							<text class="menu-text">退出登录</text>
-							<view class="menu-arrow">›</view>
 						</view>
 					</view>
 				</view>
@@ -90,7 +84,7 @@
 
 <script>
 	import { userApi } from '@/api/user.js';
-	import { setToken, clearToken, isLoggedIn } from '@/utils/request.js';
+	import { clearToken, isLoggedIn } from '@/utils/request.js';
 	
 	export default {
 		data() {
@@ -188,80 +182,115 @@
 				});
 			},
 			
-			// 跳转到个人信息页面
-			goToUserInfo() {
-				uni.navigateTo({
-					url: '/pages/userInfo/userInfo'
-				});
-			},
-			
-			// 跳转到设置页面
-			goToSettings() {
-				uni.navigateTo({
-					url: '/pages/settings/settings'
-				});
-			},
-			
 			// 获取用户姓名首字母
 			getUserInitial() {
 				const name = this.userInfo.nickName || this.userInfo.userName || '用户';
 				return name.charAt(0).toUpperCase();
+			},
+			
+			// 跳转到通话记录
+			goToCallHistory() {
+				uni.navigateTo({
+					url: '/pages/callHistory/callHistory'
+				});
+			},
+			
+			// 跳转到客户管理
+			goToCustomerList() {
+				uni.navigateTo({
+					url: '/pages/crm/crm'
+				});
+			},
+			
+			// 跳转到短信记录
+			goToSmsHistory() {
+				uni.navigateTo({
+					url: '/pages/smsHistory/smsHistory'
+				});
 			}
 		}
 	}
 </script>
 
-<style>
+<style lang="scss">
 	/* 容器样式 */
 	.container {
-		background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
 		min-height: 100vh;
 		position: relative;
+		display: flex;
+		flex-direction: column;
 	}
 	
-	/* 状态栏占位 */
-	.status-bar {
-		height: var(--status-bar-height, 44rpx);
-		background: rgba(255, 255, 255, 0.1);
+	/* 渐变背景 */
+	.gradient-bg {
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background: linear-gradient(135deg, #007aff 0%, #5ac8fa 100%);
+		z-index: -1;
 	}
-	
 	
 	/* 主要内容 */
 	.content {
-		background: rgba(255, 255, 255, 0.95);
-		margin: 60rpx 32rpx 40rpx 32rpx;
+		background: rgba(255, 255, 255, 0.97);
+		margin: 40rpx 32rpx 40rpx 32rpx;
 		border-radius: 24rpx;
 		backdrop-filter: blur(20rpx);
-		box-shadow: 0 20rpx 60rpx rgba(0, 0, 0, 0.1);
+		box-shadow: 0 10rpx 40rpx rgba(0, 0, 0, 0.08);
 		overflow: hidden;
+		flex: 1;
 	}
 	
 	/* 未登录状态 */
 	.login-section {
-		padding: 80rpx 40rpx;
+		padding: 120rpx 40rpx 80rpx;
 		text-align: center;
-	}
-	
-	.login-prompt {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
+		justify-content: center;
+		flex: 1;
+	}
+	
+	.login-icon {
+		width: 160rpx;
+		height: 160rpx;
+		background: rgba(0, 122, 255, 0.1);
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-bottom: 40rpx;
+	}
+	
+	.icon {
+		font-size: 80rpx;
+	}
+	
+	.welcome-text {
+		font-size: 42rpx;
+		color: #333;
+		font-weight: 600;
+		margin-bottom: 24rpx;
 	}
 	
 	.prompt-text {
-		font-size: 36rpx;
-		color: #6c757d;
-		margin-bottom: 40rpx;
-		font-weight: 500;
+		font-size: 28rpx;
+		color: #666;
+		margin-bottom: 60rpx;
+		line-height: 1.6;
+		padding: 0 40rpx;
 	}
 	
 	.login-btn {
 		width: 280rpx;
-		height: 88rpx;
+		height: 96rpx;
 		background: linear-gradient(135deg, #007aff 0%, #0056b3 100%);
 		color: #ffffff;
 		border: none;
-		border-radius: 20rpx;
+		border-radius: 48rpx;
 		font-size: 32rpx;
 		font-weight: 600;
 		box-shadow: 0 8rpx 24rpx rgba(0, 122, 255, 0.3);
@@ -276,59 +305,88 @@
 	/* 已登录状态 */
 	.user-section {
 		padding: 0;
+		display: flex;
+		flex-direction: column;
+		height: 100%;
 	}
 	
-	.user-info {
+	/* 用户信息区域 */
+	.user-header {
+		display: flex;
+		align-items: center;
+		padding: 60rpx 40rpx 40rpx;
 		background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-		padding: 60rpx 40rpx;
-		text-align: center;
 		border-bottom: 1rpx solid #e9ecef;
 	}
 	
-	.welcome {
-		font-size: 40rpx;
-		color: #212529;
-		font-weight: 700;
-		letter-spacing: 1rpx;
+	.avatar {
+		width: 120rpx;
+		height: 120rpx;
+		background: linear-gradient(135deg, #007aff 0%, #5ac8fa 100%);
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin-right: 32rpx;
+		box-shadow: 0 6rpx 20rpx rgba(0, 122, 255, 0.3);
 	}
 	
-	/* 统计信息样式 */
-	.stats-section {
-		background: #ffffff;
-		padding: 40rpx 32rpx;
-		border-bottom: 1rpx solid #f1f3f4;
+	.avatar-text {
+		color: white;
+		font-size: 48rpx;
+		font-weight: bold;
 	}
 	
-	.stats-title {
-		margin-bottom: 32rpx;
-		text-align: center;
+	.user-info {
+		flex: 1;
 	}
 	
-	.stats-title-text {
-		font-size: 32rpx;
-		color: #495057;
+	.user-name {
+		font-size: 36rpx;
+		color: #333;
 		font-weight: 600;
-		letter-spacing: 1rpx;
+		display: block;
+		margin-bottom: 12rpx;
+	}
+	
+	.user-role {
+		font-size: 24rpx;
+		color: #666;
+		background: rgba(0, 122, 255, 0.1);
+		padding: 4rpx 16rpx;
+		border-radius: 16rpx;
+	}
+	
+	/* 统计信息卡片 */
+	.stats-card {
+		background: #ffffff;
+		margin: 24rpx 32rpx;
+		border-radius: 16rpx;
+		padding: 32rpx;
+		box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.05);
+	}
+	
+	.card-title {
+		font-size: 28rpx;
+		color: #333;
+		font-weight: 600;
+		margin-bottom: 32rpx;
+		display: block;
 	}
 	
 	.stats-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 24rpx;
+		display: flex;
+		justify-content: space-between;
 	}
 	
 	.stats-item {
-		background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-		padding: 32rpx 24rpx;
-		border-radius: 16rpx;
 		text-align: center;
-		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.05);
-		transition: all 0.3s ease;
+		flex: 1;
 	}
 	
-	.stats-item:active {
-		transform: translateY(2rpx);
-		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.1);
+	.stats-divider {
+		width: 1rpx;
+		background: #eee;
 	}
 	
 	.stats-number {
@@ -340,12 +398,26 @@
 		text-shadow: 0 2rpx 4rpx rgba(0, 122, 255, 0.1);
 	}
 	
+	.stats-number.success {
+		color: #07c160;
+	}
+	
+	.stats-number.warning {
+		color: #ff9500;
+	}
+	
 	.stats-label {
 		display: block;
 		font-size: 24rpx;
-		color: #6c757d;
+		color: #666;
 		font-weight: 500;
 		line-height: 1.4;
+	}
+	
+	/* 功能菜单 */
+	.menu-section {
+		margin-top: 24rpx;
+		flex: 1;
 	}
 	
 	.menu-list {
@@ -356,34 +428,46 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 40rpx 32rpx;
+		padding: 36rpx 32rpx;
 		border-bottom: 1rpx solid #f1f3f4;
-		transition: background-color 0.2s ease;
+		transition: all 0.3s ease;
 		position: relative;
 	}
 	
 	.menu-item:active {
 		background-color: #f8f9fa;
+		transform: translateX(4rpx);
 	}
 	
 	.menu-item:last-child {
 		border-bottom: none;
+		margin-top: 24rpx;
 	}
 	
 	.menu-item.logout {
 		justify-content: center;
 		color: #ff3b30;
 		background: #fff5f5;
+		margin: 24rpx 32rpx;
+		border-radius: 16rpx;
+		border-bottom: none;
 	}
 	
 	.menu-item.logout:active {
 		background: #ffe6e6;
+		transform: none;
+	}
+	
+	.menu-icon {
+		font-size: 36rpx;
+		margin-right: 24rpx;
 	}
 	
 	.menu-text {
 		font-size: 32rpx;
-		color: #212529;
+		color: #333;
 		font-weight: 500;
+		flex: 1;
 	}
 	
 	.menu-item.logout .menu-text {
@@ -393,7 +477,7 @@
 	
 	.menu-arrow {
 		font-size: 28rpx;
-		color: #6c757d;
+		color: #ccc;
 		font-weight: 300;
 	}
 </style>

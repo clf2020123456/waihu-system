@@ -122,9 +122,9 @@
 			},
 			
 			/**
-		 * 获取筛选参数
-		 */
-		getFilterParams() {
+			 * 获取筛选参数
+			 */
+			getFilterParams() {
 				const params = {};
 				if (this.filters.customerName.trim()) {
 					params.customerName = this.filters.customerName.trim();

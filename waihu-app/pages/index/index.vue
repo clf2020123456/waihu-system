@@ -927,7 +927,7 @@ import smsRecordApi from '@/api/smsRecord.js';
 							relationId: customer.id,
 							customerName: customer.customerName || '未知客户',
 							phone: customer.phone,
-							content: smsContent,
+							smsContent: smsContent,  // 修改为 smsContent
 							taskId: taskId,
 							batchNo: customer.batchNo || null,
 							tags: customer.tags || null,
@@ -1034,32 +1034,117 @@ import smsRecordApi from '@/api/smsRecord.js';
 					return task.interval || this.defaultInterval;
 				},
 				
-				// 发送短信（使用原生方式）
-				sendSms(fp, tp, msg1, callback) {
-					try {
-						var msg = plus.messaging.createMessage(plus.messaging.TYPE_SMS);
-						if (fp) {
-							msg.from = fp;
-						}
-						if (tp) {
-							msg.to = tp; // 要发送短信的号码
-						}
-						msg.body = msg1; // 短信内容
-						msg.bodyType = "text/plain";
-						msg.silent = true;
-						console.log('发送到号码：' + msg.to);
+				// 请求短信权限
+				requestSmsPermission(callback) {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						const main = plus.android.runtimeMainActivity();
+						const PackageManager = plus.android.importClass('android.content.pm.PackageManager');
+						const Build = plus.android.importClass('android.os.Build');
 						
-						plus.messaging.sendMessage(msg, function() {
-							console.log("短信发送成功");
+						// Android 6.0 及以上需要动态请求权限
+						if (Build.VERSION.SDK_INT >= 23) {
+							const SEND_SMS = 'android.permission.SEND_SMS';
+							const result = main.checkSelfPermission(SEND_SMS);
+							
+							if (result !== PackageManager.PERMISSION_GRANTED) {
+								console.log('请求短信权限...');
+								// 请求权限
+								main.requestPermissions([SEND_SMS], 1001);
+								
+								// 等待权限结果
+								setTimeout(() => {
+									const newResult = main.checkSelfPermission(SEND_SMS);
+									if (newResult === PackageManager.PERMISSION_GRANTED) {
+										console.log('短信权限已授予');
+										if (callback) callback(true);
+									} else {
+										console.log('短信权限被拒绝');
+										uni.showToast({
+											title: '需要短信权限才能发送',
+											icon: 'none',
+											duration: 2000
+										});
+										if (callback) callback(false);
+									}
+								}, 1000);
+							} else {
+								console.log('已有短信权限');
+								if (callback) callback(true);
+							}
+						} else {
+							// Android 6.0 以下直接认为有权限
 							if (callback) callback(true);
-						}, function(error) {
-							console.log("短信发送失败: " + error.message);
-							if (callback) callback(false);
-						});
-					} catch (error) {
-						console.error('创建短信消息失败:', error);
-						if (callback) callback(false);
+						}
+					} else {
+						// iOS 或其他平台
+						if (callback) callback(true);
 					}
+					// #endif
+					
+					// #ifndef APP-PLUS
+					if (callback) callback(true);
+					// #endif
+				},
+				
+				// 发送短信（使用 Android Intent 方式）
+				sendSms(fp, tp, msg1, callback) {
+					// 先请求权限
+					this.requestSmsPermission((hasPermission) => {
+						if (!hasPermission) {
+							if (callback) callback(false);
+							return;
+						}
+						
+						try {
+							// #ifdef APP-PLUS
+							if (plus.os.name === 'Android') {
+								console.log('使用 Intent 发送短信到：' + tp);
+								
+								// 使用 Android Intent 打开短信应用
+								const Intent = plus.android.importClass('android.content.Intent');
+								const Uri = plus.android.importClass('android.net.Uri');
+								const main = plus.android.runtimeMainActivity();
+								
+								const intent = new Intent(Intent.ACTION_SENDTO);
+								intent.setData(Uri.parse('smsto:' + tp));
+								intent.putExtra('sms_body', msg1);
+								
+								main.startActivity(intent);
+								
+								console.log('已打开短信界面');
+								
+								// 短信界面打开后，认为发送成功（实际发送由用户确认）
+								setTimeout(() => {
+									if (callback) callback(true);
+								}, 500);
+							} else {
+								// iOS 或其他平台使用原来的方式
+								var msg = plus.messaging.createMessage(plus.messaging.TYPE_SMS);
+								if (fp) {
+									msg.from = fp;
+								}
+								if (tp) {
+									msg.to = tp;
+								}
+								msg.body = msg1;
+								msg.bodyType = "text/plain";
+								msg.silent = true;
+								
+								plus.messaging.sendMessage(msg, function() {
+									console.log("短信发送成功");
+									if (callback) callback(true);
+								}, function(error) {
+									console.log("短信发送失败: " + error.message);
+									if (callback) callback(false);
+								});
+							}
+							// #endif
+						} catch (error) {
+							console.error('发送短信失败:', error);
+							if (callback) callback(false);
+						}
+					});
 				},
 				
 				// 直接发送批量短信

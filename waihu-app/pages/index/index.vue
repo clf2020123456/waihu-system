@@ -938,9 +938,22 @@ import smsRecordApi from '@/api/smsRecord.js';
 							this.sendSms(null, customer.phone, smsContent, async (success) => {
 								try {
 									if (success) {
-										// 发送成功，保存记录
-										await smsRecordApi.createSmsRecord(smsRecord);
-										console.log(`已发送短信给${customer.phone} (${index + 1}/${total})`);
+										// 发送成功，立即读取聊天历史记录
+										this.readSmsHistory(customer.phone, async (chatHistoryJson, chatHistory) => {
+											if (chatHistoryJson) {
+												console.log(`读取到${customer.phone}的聊天记录:`, chatHistory);
+												// 将聊天历史JSON保存到记录中
+												smsRecord.replyContent = chatHistoryJson;
+											}
+											
+											// 保存记录
+											try {
+												await smsRecordApi.createSmsRecord(smsRecord);
+												console.log(`已发送短信给${customer.phone} (${index + 1}/${total})`);
+											} catch (error) {
+												console.error('保存短信记录失败:', error);
+											}
+										});
 									} else {
 										console.error(`发送短信失败(${customer.phone})`);
 									}
@@ -1045,17 +1058,20 @@ import smsRecordApi from '@/api/smsRecord.js';
 						// Android 6.0 及以上需要动态请求权限
 						if (Build.VERSION.SDK_INT >= 23) {
 							const SEND_SMS = 'android.permission.SEND_SMS';
+							const READ_SMS = 'android.permission.READ_SMS';
 							const result = main.checkSelfPermission(SEND_SMS);
+							const readResult = main.checkSelfPermission(READ_SMS);
 							
-							if (result !== PackageManager.PERMISSION_GRANTED) {
+							if (result !== PackageManager.PERMISSION_GRANTED || readResult !== PackageManager.PERMISSION_GRANTED) {
 								console.log('请求短信权限...');
-								// 请求权限
-								main.requestPermissions([SEND_SMS], 1001);
+								// 请求发送和读取权限
+								main.requestPermissions([SEND_SMS, READ_SMS], 1001);
 								
 								// 等待权限结果
 								setTimeout(() => {
 									const newResult = main.checkSelfPermission(SEND_SMS);
-									if (newResult === PackageManager.PERMISSION_GRANTED) {
+									const newReadResult = main.checkSelfPermission(READ_SMS);
+									if (newResult === PackageManager.PERMISSION_GRANTED && newReadResult === PackageManager.PERMISSION_GRANTED) {
 										console.log('短信权限已授予');
 										if (callback) callback(true);
 									} else {
@@ -1084,6 +1100,75 @@ import smsRecordApi from '@/api/smsRecord.js';
 					
 					// #ifndef APP-PLUS
 					if (callback) callback(true);
+					// #endif
+				},
+				
+				// 读取短信聊天记录（包含发送和接收）
+				readSmsHistory(phoneNumber, callback) {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						try {
+							const main = plus.android.runtimeMainActivity();
+							const Uri = plus.android.importClass('android.net.Uri');
+							const contentResolver = main.getContentResolver();
+							
+							// 查询所有短信（包括发送和接收）
+							const uri = Uri.parse('content://sms');
+							
+							// 使用 plus.android.invoke 调用 query 方法
+							const cursor = plus.android.invoke(contentResolver, 'query', uri, null, 'address=?', [phoneNumber], 'date ASC');
+							
+							const chatHistory = [];
+							
+							if (cursor) {
+								// 使用 invoke 调用 cursor 的方法
+								while (plus.android.invoke(cursor, 'moveToNext')) {
+									try {
+										const bodyIndex = plus.android.invoke(cursor, 'getColumnIndex', 'body');
+										const dateIndex = plus.android.invoke(cursor, 'getColumnIndex', 'date');
+										const typeIndex = plus.android.invoke(cursor, 'getColumnIndex', 'type');
+										
+										if (bodyIndex >= 0 && dateIndex >= 0 && typeIndex >= 0) {
+											const body = plus.android.invoke(cursor, 'getString', bodyIndex);
+											const date = plus.android.invoke(cursor, 'getLong', dateIndex);
+											const type = plus.android.invoke(cursor, 'getInt', typeIndex);
+											
+											// type: 1=接收, 2=发送
+											chatHistory.push({
+												type: type === 1 ? 'received' : 'sent',
+												content: body,
+												timestamp: date,
+												time: new Date(date).toLocaleString('zh-CN')
+											});
+										}
+									} catch (e) {
+										console.error('读取单条短信失败:', e);
+									}
+								}
+								
+								// 关闭 cursor
+								plus.android.invoke(cursor, 'close');
+							}
+							
+							console.log(`读取到${phoneNumber}的${chatHistory.length}条聊天记录`);
+							
+							// 转换为JSON字符串
+							const chatHistoryJson = chatHistory.length > 0 ? JSON.stringify(chatHistory) : null;
+							
+							if (callback) callback(chatHistoryJson, chatHistory);
+							
+						} catch (error) {
+							console.error('读取短信历史失败:', error);
+							if (callback) callback(null, null);
+						}
+					} else {
+						// iOS 或其他平台暂不支持
+						if (callback) callback(null, null);
+					}
+					// #endif
+					
+					// #ifndef APP-PLUS
+					if (callback) callback(null, null);
 					// #endif
 				},
 				

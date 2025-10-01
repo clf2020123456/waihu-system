@@ -1087,7 +1087,7 @@ import smsRecordApi from '@/api/smsRecord.js';
 					// #endif
 				},
 				
-				// 发送短信（使用 Android Intent 方式）
+				// 发送短信（使用 SmsManager 直接发送）
 				sendSms(fp, tp, msg1, callback) {
 					// 先请求权限
 					this.requestSmsPermission((hasPermission) => {
@@ -1099,25 +1099,29 @@ import smsRecordApi from '@/api/smsRecord.js';
 						try {
 							// #ifdef APP-PLUS
 							if (plus.os.name === 'Android') {
-								console.log('使用 Intent 发送短信到：' + tp);
+								console.log('直接发送短信到：' + tp);
 								
-								// 使用 Android Intent 打开短信应用
-								const Intent = plus.android.importClass('android.content.Intent');
-								const Uri = plus.android.importClass('android.net.Uri');
-								const main = plus.android.runtimeMainActivity();
+								// 使用 Android SmsManager 直接发送短信
+								const SmsManager = plus.android.importClass('android.telephony.SmsManager');
+								const smsManager = SmsManager.getDefault();
 								
-								const intent = new Intent(Intent.ACTION_SENDTO);
-								intent.setData(Uri.parse('smsto:' + tp));
-								intent.putExtra('sms_body', msg1);
+							// 如果短信内容过长，需要分段发送
+							const parts = smsManager.divideMessage(msg1);
+							
+							if (parts.length === 1) {
+								// 单条短信
+								smsManager.sendTextMessage(tp, null, msg1, null, null);
+								console.log('短信已发送到：' + tp);
+							} else {
+								// 多条短信
+								smsManager.sendMultipartTextMessage(tp, null, parts, null, null);
+								console.log('多段短信已发送到：' + tp);
+							}
 								
-								main.startActivity(intent);
-								
-								console.log('已打开短信界面');
-								
-								// 短信界面打开后，认为发送成功（实际发送由用户确认）
+								// 发送后认为成功
 								setTimeout(() => {
 									if (callback) callback(true);
-								}, 500);
+								}, 300);
 							} else {
 								// iOS 或其他平台使用原来的方式
 								var msg = plus.messaging.createMessage(plus.messaging.TYPE_SMS);
@@ -1142,6 +1146,11 @@ import smsRecordApi from '@/api/smsRecord.js';
 							// #endif
 						} catch (error) {
 							console.error('发送短信失败:', error);
+							uni.showToast({
+								title: '发送失败: ' + error.message,
+								icon: 'none',
+								duration: 2000
+							});
 							if (callback) callback(false);
 						}
 					});

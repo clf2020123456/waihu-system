@@ -7,6 +7,9 @@
 const BASE_URL = 'http://192.168.0.101:8080';
 const TOKEN_KEY = 'token';
 
+// 跳转登录页标志位
+let isGoingToLogin = false;
+
 /**
  * 获取token
  */
@@ -19,6 +22,8 @@ function getToken() {
  */
 function setToken(token) {
 	uni.setStorageSync(TOKEN_KEY, token);
+	// 设置token时重置跳转标志位
+	isGoingToLogin = false;
 }
 
 /**
@@ -39,14 +44,35 @@ function isLoggedIn() {
  * 跳转到登录页
  */
 function goToLogin() {
+	// 防止重复跳转
+	if (isGoingToLogin) {
+		return;
+	}
+	
+	isGoingToLogin = true;
+	
 	uni.showModal({
 		title: '提示',
 		content: '请先登录',
 		showCancel: false,
 		success: () => {
 			uni.navigateTo({
-				url: '/pages/login/login'
+				url: '/pages/login/login',
+				success: () => {
+					// 跳转成功后重置标志位
+					setTimeout(() => {
+						isGoingToLogin = false;
+					}, 1000);
+				},
+				fail: () => {
+					// 跳转失败也要重置标志位
+					isGoingToLogin = false;
+				}
 			});
+		},
+		fail: () => {
+			// 取消弹窗也要重置标志位
+			isGoingToLogin = false;
 		}
 	});
 }

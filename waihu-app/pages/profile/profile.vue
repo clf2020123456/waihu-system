@@ -188,26 +188,26 @@
 				return name.charAt(0).toUpperCase();
 			},
 			
-			// 跳转到通话记录
-			goToCallHistory() {
-				uni.navigateTo({
-					url: '/pages/callHistory/callHistory'
-				});
-			},
-			
-			// 跳转到客户管理
-			goToCustomerList() {
-				uni.navigateTo({
-					url: '/pages/crm/crm'
-				});
-			},
-			
-			// 跳转到短信记录
-			goToSmsHistory() {
-				uni.navigateTo({
-					url: '/pages/smsHistory/smsHistory'
-				});
-			}
+		// 跳转到通话记录
+		goToCallHistory() {
+			uni.switchTab({
+				url: '/pages/callHistory/callHistory'
+			});
+		},
+		
+		// 跳转到客户管理
+		goToCustomerList() {
+			uni.switchTab({
+				url: '/pages/crm/crm'
+			});
+		},
+		
+		// 跳转到短信记录
+		goToSmsHistory() {
+			uni.switchTab({
+				url: '/pages/smsHistory/smsHistory'
+			});
+		}
 		}
 	}
 </script>

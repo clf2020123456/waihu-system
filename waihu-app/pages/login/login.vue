@@ -378,12 +378,14 @@
 	}
 	
 	.input-wrapper {
-		position: relative;
+		display: flex;
+		align-items: center;
 		background: #f8f9fa;
 		border-radius: 16rpx;
 		border: 2rpx solid #e9ecef;
 		transition: all 0.3s ease;
-		overflow: hidden;
+		height: 96rpx;
+		padding: 0 24rpx;
 	}
 	
 	.input-wrapper:focus-within {
@@ -393,24 +395,21 @@
 	}
 	
 	.input-icon {
-		position: absolute;
-		left: 24rpx;
-		top: 50%;
-		transform: translateY(-50%);
 		font-size: 32rpx;
 		color: #6c757d;
-		z-index: 2;
+		margin-right: 16rpx;
+		flex-shrink: 0;
+		width: 40rpx;
+		text-align: center;
 	}
 	
 	.input-field {
-		width: 100%;
-		height: 96rpx;
-		padding: 0 24rpx 0 80rpx;
+		flex: 1;
+		height: 100%;
 		font-size: 32rpx;
 		color: #212529;
-		background: transparent;
+		background: transparent !important;
 		border: none;
-		outline: none;
 	}
 	
 	.input-placeholder {
@@ -425,6 +424,11 @@
 		padding: 0;
 		background: transparent;
 		border: none;
+		position: relative;
+	}
+	
+	.captcha-wrapper .input-icon {
+		z-index: 10;
 	}
 	
 	.captcha-input {
@@ -434,6 +438,8 @@
 		border-radius: 16rpx 0 0 16rpx;
 		border-right: none;
 		margin: 0;
+		position: relative;
+		z-index: 1;
 	}
 	
 	.captcha-container {

@@ -33,74 +33,196 @@
 			</view>
 			
 			<view v-else class="task-items">
-				<view v-for="task in taskList" :key="task.id" class="task-item" @click="viewTaskDetail(task)">
+				<view v-for="task in taskList" :key="task.id" class="task-item" @click="sendingTasks.length === 0 && viewTaskDetail(task)">
 					<view class="task-header">
-						<text class="task-name">{{ task.taskName }}</text>
+						<view class="task-name-row">
+							<text class="task-name">{{ task.taskName }}</text>
+						<!-- 只有电话任务才显示打标签开关 -->
+						<view v-if="isPhoneTask(task.taskName)" class="tag-switch-wrapper" :class="{ 'tag-switch-disabled': sendingTasks.length > 0 }" @click.stop="sendingTasks.length === 0 && toggleTagging(task)">
+								<text class="tag-switch-label">打标签</text>
+								<view class="tag-switch" :class="{ 'tag-switch-on': task.enableTagging === '1' }">
+									<view class="tag-switch-handle"></view>
+								</view>
+							</view>
+						</view>
 						<view class="header-actions">
 							<view class="task-status" :class="getStatusClass(task.taskStatus)">
 								<text>{{ getStatusText(task.taskStatus) }}</text>
 							</view>
-							<!-- 一键拨号按钮 -->
-							<button class="dial-btn" @click.stop="startTaskAutoCall(task)">
-								一键拨号
-							</button>
-							<!-- 批量短信按钮 -->
-							<button class="sms-btn" @click.stop="showSmsDialog(task)">
-								批量短信
-							</button>
+						<!-- 根据任务类型显示不同按钮 -->
+						<template v-if="isPhoneTask(task.taskName)">
+								<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(task)">
+									一键拨号
+								</button>
+								<!-- 显示终止按钮（如果正在发送） -->
+								<template v-if="sendingTasks.includes(task.id)">
+									<button class="stop-btn" @click.stop="stopBatchSms(task.id)">
+										终止拨号
+									</button>
+								</template>
+								<!-- 间隔时间设置 -->
+								<view class="interval-setting">
+									<text class="interval-label">间隔</text>
+									<text class="interval-value">
+										{{ getIntervalDisplayText(task) }}
+									</text>
+									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(task)">
+										编辑
+									</button>
+								</view>
+							</template>
+							<template v-else-if="isSmsTask(task.taskName)">
+								<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(task)">
+									批量短信
+								</button>
+								<!-- 显示终止按钮（如果正在发送） -->
+								<template v-if="sendingTasks.includes(task.id)">
+									<button class="stop-btn" @click.stop="stopBatchSms(task.id)">
+										终止短信
+									</button>
+								</template>
+								<!-- 间隔时间设置 -->
+								<view class="interval-setting">
+									<text class="interval-label">间隔</text>
+									<text class="interval-value">
+										{{ getIntervalDisplayText(task) }}
+									</text>
+									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(task)">
+										编辑
+									</button>
+								</view>
+							</template>
 						</view>
 					</view>
 					
 					<view class="task-info">
 						<view class="info-item">
 							<text class="info-label">号码数量</text>
-							<text class="info-value">{{ task.customerCount || 0 }}</text>
+							<text class="info-value"  style="margin-left: 10rpx;">{{ task.customerCount || 0 }}</text>
 						</view>
-						<view class="info-item">
+						<!-- <view class="info-item">
 							<text class="info-label">时间间隔</text>
-							<text class="info-value">{{ task.randomInterval }}秒</text>
-						</view>
+							<text class="info-value">{{ getIntervalDisplayText(task) }}</text>
+						</view> -->
+						<!-- 只有电话任务才显示打标签信息 -->
+						<!-- <view v-if="isPhoneTask(task.taskName)" class="info-item">
+							<text class="info-label">打标签</text>
+							<text class="info-value">{{ task.enableTagging === '1' ? '是' : '否' }}</text>
+						</view> -->
 					</view>
 					
-					<view class="task-footer">
+					<!-- <view class="task-footer">
 						<text class="create-time">创建时间：{{ formatTime(task.createTime) }}</text>
-					</view>
+					</view> -->
 				</view>
 			</view>
 		</view>
 	</view>
 	
-	<!-- 批量短信编辑弹窗 -->
-	<view v-if="smsDialogVisible" class="sms-popup-overlay">
-		<view class="sms-popup-content">
-		<view class="sms-dialog">
-			<view class="sms-title">批量发送短信</view>
-			<view class="task-info-brief">
-				<text class="info-text">任务名称：{{ currentTask?.taskName }}</text>
-				<text class="info-text">发送数量：{{ currentTask?.customerCount || 0 }}条</text>
+	<!-- 时间间隔编辑器弹窗 -->
+	<view v-if="intervalEditorVisible" class="interval-editor-overlay">
+		<view class="interval-editor-content">
+			<view class="interval-editor-header">
+				<text class="editor-title">编辑发送间隔</text>
 			</view>
-			<view class="sms-input-container">
-				<textarea
-					class="sms-input"
-					v-model="smsContent"
-					placeholder="请输入短信内容..."
-					placeholder-style="color: #8e8e93;"
-					:maxlength="maxSmsLength"
-					show-confirm-bar="false"
-				></textarea>
-				<view class="char-count">{{ smsContent.length }}/{{ maxSmsLength }}</view>
+			<view class="interval-editor-body">
+				<!-- 间隔类型选择 -->
+				<view class="interval-type-selector">
+					<radio-group @change="onIntervalTypeChange">
+						<view class="radio-item">
+							<radio :checked="intervalType === 'fixed'" value="fixed" />固定时间
+						</view>
+						<view class="radio-item">
+							<radio :checked="intervalType === 'random'" value="random" />随机时间
+						</view>
+					</radio-group>
+				</view>
+				
+				<!-- 固定时间设置 -->
+				<view class="interval-setting-item" v-if="intervalType === 'fixed'">
+					<text class="setting-label">固定间隔时间</text>
+					<view class="input-group">
+						<input type="number" v-model.number="fixedInterval" class="number-input" min="1" max="60" placeholder="5" />
+						<text class="time-unit">秒</text>
+					</view>
+				</view>
+				
+				<!-- 随机时间设置 -->
+				<view class="interval-setting-item" v-else>
+					<text class="setting-label">随机间隔范围</text>
+					<view class="random-range-group">
+						<input type="number" v-model.number="randomMin" class="number-input" min="1" max="60" placeholder="1" />
+						<text class="range-separator">~</text>
+						<input type="number" v-model.number="randomMax" class="number-input" min="1" max="60" placeholder="5" />
+						<text class="time-unit">秒</text>
+					</view>
+					<text class="range-tip">最小值必须小于最大值</text>
+				</view>
 			</view>
-			<view class="dialog-buttons">
-				<view class="dialog-btn cancel-btn" @click="smsDialogVisible = false">取消</view>
-				<view class="dialog-btn confirm-btn" @click="sendBatchSms">发送</view>
+			<view class="interval-editor-footer">
+				<view class="dialog-btn cancel-btn" @click="intervalEditorVisible = false">取消</view>
+				<view class="dialog-btn confirm-btn" @click="saveIntervalSetting">确定</view>
 			</view>
 		</view>
+	</view>
+	
+	<!-- 标签选择弹窗 -->
+	<view v-if="tagSelectorVisible" class="tag-selector-overlay">
+		<view class="tag-selector-content">
+			<view class="tag-selector-header">
+				<text class="selector-title">选择标签</text>
+			</view>
+			<view class="tag-selector-body">
+				<view class="customer-info">
+					<text class="customer-name">{{ currentCustomer?.customerName }}</text>
+					<text class="customer-phone">{{ currentCustomer?.phone }}</text>
+				</view>
+				
+				<!-- 电话状态标签 -->
+				<view class="tag-group">
+					<text class="group-title">电话状态</text>
+					<view class="tag-list">
+						<view 
+							v-for="tag in phoneStatusTags" 
+							:key="tag.dictValue"
+							class="tag-item"
+							:class="{ 'tag-selected': selectedTag === tag.dictLabel }"
+							@click="selectTag(tag.dictLabel)"
+						>
+							<text>{{ tag.dictLabel }}</text>
+						</view>
+					</view>
+				</view>
+				
+				<!-- 用户自定义标签 -->
+				<view class="tag-group">
+					<text class="group-title">自定义标签</text>
+					<view class="tag-list">
+						<view 
+							v-for="tag in userDefinedTags" 
+							:key="tag.id"
+							class="tag-item"
+							:class="{ 'tag-selected': selectedTag === tag.tagName }"
+							@click="selectTag(tag.tagName)"
+						>
+							<text>{{ tag.tagName }}</text>
+						</view>
+					</view>
+				</view>
+			</view>
+			<view class="tag-selector-footer">
+				<view class="dialog-btn cancel-btn" @click="skipTagging">跳过</view>
+				<view class="dialog-btn confirm-btn" @click="confirmTagSelection">确定</view>
+			</view>
 		</view>
 	</view>
 </template>
 
 <script>
-		import { get, post } from '@/utils/request.js';
+		import { get, post, put } from '@/utils/request.js';
+import { getTaskCustomerList } from '@/api/task.js';
+import callRecordApi from '@/api/callRecord.js';
+import smsRecordApi from '@/api/smsRecord.js';
 		
 		export default {
 
@@ -113,20 +235,44 @@
 						running: 0,
 						completed: 0
 					},
-					smsDialogVisible: false,
-					currentTask: null,
-					smsContent: '',
-					maxSmsLength: 70
+					sendingTasks: [], // 正在发送短信/拨号的任务ID列表
+					defaultInterval: 5, // 默认发送间隔（秒）
+					intervalEditorVisible: false, // 时间间隔编辑器是否可见
+					currentEditTask: null, // 当前正在编辑的任务
+					intervalType: 'fixed', // 间隔类型：'fixed' 或 'random'
+					fixedInterval: 5, // 固定间隔时间
+					randomMin: 1, // 随机间隔最小值
+					randomMax: 5, // 随机间隔最大值
+					callTimeout: 300000, // 通话超时时间（5分钟）
+					tagSelectorVisible: false, // 标签选择器是否可见
+					currentCustomer: null, // 当前正在打标签的客户
+					currentCallRecord: null, // 当前通话记录
+					selectedTag: '', // 当前选择的标签
+					phoneStatusTags: [], // 电话状态标签列表
+					userDefinedTags: [], // 用户自定义标签列表
+					pendingCallNext: null, // 待执行的下一个拨号回调
+					currentTaskId: null, // 当前任务ID
 				}
 			},
 			onLoad() {
 				this.loadTaskList();
+				this.loadPhoneStatusTags();
+				this.loadUserDefinedTags();
 			},
 			onShow() {
-				// 页面显示时刷新数据
+				// 页面显示时刷新数据并检查正在进行的通话
 				this.loadTaskList();
+				this.checkActiveCalls();
+			},
+			onHide() {
+				// 页面隐藏时保留所有任务
+			},
+			onUnload() {
+				// 页面卸载时清理任务
+				this.sendingTasks = [];
 			},
 			methods: {
+				
 				// 加载任务列表
 				async loadTaskList() {
 					this.loading = true;
@@ -137,12 +283,13 @@
 							
 						this.taskList = response.rows || [];
 						this.calculateStats();
-					} catch (error) {
-						console.error('加载任务列表失败:', error);
-						uni.showToast({
-							title: error.message || '加载失败',
-							icon: 'none'
-						});
+				} catch (error) {
+					console.error('加载任务列表失败:', error);
+					uni.showToast({
+						title: error.message || '加载失败',
+						icon: 'none',
+						duration: 1000
+					});
 					} finally {
 						this.loading = false;
 					}
@@ -151,17 +298,17 @@
 				// 计算任务统计
 				calculateStats() {
 					this.taskStats.total = this.taskList.length;
-					this.taskStats.running = this.taskList.filter(task => task.taskStatus === '1').length;
-					this.taskStats.completed = this.taskList.filter(task => task.taskStatus === '2').length;
+					this.taskStats.running = this.taskList.filter(task => task.taskStatus === '2').length;
+					this.taskStats.completed = this.taskList.filter(task => task.taskStatus === '3').length;
 				},
 				
 				// 获取状态样式类
 				getStatusClass(status) {
 					const statusMap = {
-						'0': 'status-pending',
-						'1': 'status-running',
-						'2': 'status-completed',
-						'3': 'status-cancelled'
+						'1': 'status-pending',
+						'2': 'status-running',
+						'3': 'status-completed',
+						'4': 'status-cancelled'
 					};
 					return statusMap[status] || 'status-pending';
 				},
@@ -169,10 +316,10 @@
 				// 获取状态文本
 				getStatusText(status) {
 					const statusMap = {
-						'0': '待处理',
-						'1': '进行中',
-						'2': '已完成',
-						'3': '已取消'
+						'1': '待处理',
+						'2': '进行中',
+						'3': '已完成',
+						'4': '已取消'
 					};
 					return statusMap[status] || '未知';
 				},
@@ -197,80 +344,1002 @@
 					});
 				},
 				
-				// 开始任务的自动拨号
-				startTaskAutoCall(task) {
-					// 直接跳转到任务详情页并启动一键拨号
-					uni.navigateTo({
-						url: `/pages/taskDetail/taskDetail?taskId=${task.id}&autoCall=true`
+			// 开始任务自动拨号
+			async startTaskAutoCall(task) {
+				try {
+					// 获取任务关联的客户列表
+					const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
+					const customers = customerResponse.rows || [];
+						
+					if (customers.length === 0) {
+						uni.showToast({
+							title: '暂无客户数据',
+							icon: 'none',
+							duration: 1000
+						});
+						return;
+					}
+						
+					// 过滤出有效的手机号码
+					const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
+					console.log("有效号码",validCustomers);
+					if (validCustomers.length === 0) {
+						uni.showToast({
+							title: '暂无有效的手机号码',
+							icon: 'none',
+							duration: 1000
+						});
+						return;
+					}
+							
+					// 更新任务状态为进行中（2）
+					await put('/system/task', {
+						id: task.id,
+						taskStatus: '2'
+					});
+					task.taskStatus = '2';
+					this.calculateStats(); // 更新统计数据
+					
+						// 添加到发送任务列表
+						this.sendingTasks.push(task.id);
+							
+					// 提示开始拨打
+					uni.showToast({
+						title: `开始拨打(${validCustomers.length}个号码)`,
+						icon: 'none',
+						duration: 1000
+					});
+						
+					// 开始自动拨号，传入整个任务对象以获取正确的间隔设置
+					this.startAutoCall(validCustomers, task.id, task);
+				} catch (error) {
+					console.error('获取客户列表失败:', error);
+					uni.showToast({
+						title: error.message || '获取客户列表失败',
+						icon: 'none',
+						duration: 1000
+					});
+				}
+			},
+				
+				// 自动拨号功能
+				startAutoCall(customers, taskId, task) {
+					let index = 0;
+					const total = customers.length;
+					
+					console.log(`开始自动拨号，总共${total}个号码`);
+					
+					// 定义拨打下一个号码的函数
+					const callNext = async () => {
+						try {
+							// App端检查页面实例是否仍然有效
+							// #ifdef APP-PLUS
+							if (!this || !this.$el) {
+								console.warn('页面实例已销毁，停止拨号');
+								this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+								return;
+							}
+							// #endif
+							
+						if (index >= total || !this.sendingTasks.includes(taskId)) {
+							// 拨打完成或已终止
+							this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+							
+							// 如果是正常完成才提示和更新状态
+							if (index >= total) {
+								// 更新任务状态为已完成（3）
+								try {
+									await put('/system/task', {
+										id: taskId,
+										taskStatus: '3'
+									});
+									task.taskStatus = '3';
+									this.calculateStats(); // 更新统计数据
+								} catch (error) {
+									console.error('更新任务状态失败:', error);
+								}
+								
+								uni.showToast({
+									title: `拨打完成(${total}个号码)`,
+									icon: 'success',
+									duration: 1000
+								});
+							}
+							return;
+						}
+							
+							const customer = customers[index];
+							console.log(`准备拨打第${index + 1}个号码: ${customer.phone}`);
+							
+							// 定义通话结束回调函数
+							const callNextCustomer = async () => {
+								console.log("通话结束，准备拨打下一个");
+								index++;
+								
+								// 如果还有下一个号码，按设置的间隔时间拨打
+								if (index < total && this.sendingTasks.includes(taskId)) {
+									const intervalTime = this.getNextInterval(task);
+									console.log(`等待${intervalTime}秒后拨打下一个号码`);
+									setTimeout(() => {
+										callNext();
+									}, intervalTime * 1000);
+							} else {
+								// 所有号码拨打完成
+								this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+								if (index >= total) {
+									// 更新任务状态为已完成（3）
+									try {
+										await put('/system/task', {
+											id: taskId,
+											taskStatus: '3'
+										});
+										task.taskStatus = '3';
+										this.calculateStats(); // 更新统计数据
+									} catch (error) {
+										console.error('更新任务状态失败:', error);
+									}
+									
+									uni.showToast({
+										title: `拨打完成(${total}个号码)`,
+										icon: 'success',
+										duration: 1000
+									});
+								}
+							}
+							};
+							
+							// 拨打当前号码
+							this.makePhoneCallWithRecording(customer, taskId, callNextCustomer, task);
+							
+						} catch (error) {
+							console.error('拨号过程出错:', error);
+							this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+						}
+					};
+					
+					// 开始拨打第一个号码
+					callNext();
+				},
+				
+				// 拨打电话并录音
+				makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
+					console.log(`开始拨打给${customer.phone}`);
+					
+					// 创建通话记录
+					const callRecord = {
+						relationId: customer.id,
+						customerName: customer.customerName || '未知客户',
+						phone: customer.phone,
+						callDuration: 0,
+						callRecordingUrl: null,
+						taskId: taskId,
+						batchNo: customer.batchNo || null,
+						tags: customer.tags || null,
+						consumptionAmount: customer.consumptionAmount
+					};
+					console.log('consumptionAmount', callRecord.consumptionAmount);
+					// 使用plus.device.dial进行拨号（Android App端）
+					try {
+						plus.device.dial(customer.phone, false); // false表示打开拨号界面
+						console.log(`拨打电话成功: ${customer.phone}`);
+						
+						// 开始录音
+						console.log('consumptionAmount', callRecord.consumptionAmount);
+						this.startCallRecording(callRecord, () => {
+							console.log('开始录音');
+						});
+						console.log('consumptionAmount', callRecord.consumptionAmount);
+						// 开始监听通话状态
+						this.startCallStatusMonitoring(callRecord, () => {
+							// 通话结束，保存记录
+							console.log('consumptionAmount', callRecord.consumptionAmount);
+							this.saveCallRecord(callRecord);
+							console.log("通话结束，保存记录");
+							onCallEnd();
+						}, customer, taskId, task);
+						
+					} catch (error) {
+						console.error(`拨打电话失败(${customer.phone}):`, error);
+						this.saveCallRecord(callRecord);
+						onCallEnd();
+					}
+				},
+				
+				// 开始录音
+				startCallRecording(callRecord, onSuccess) {
+					try {
+						// 创建录音管理器
+						const recordingManager = uni.getRecorderManager();
+						
+						// 录音配置
+						const options = {
+							duration: 600000, // 最长10分钟
+							sampleRate: 16000,
+							numberOfChannels: 1,
+							encodeBitRate: 96000,
+							format: 'mp3',
+							frameSize: 50
+						};
+						
+						// 录音开始
+						recordingManager.start(options);
+						
+						// 录音开始成功
+						recordingManager.onStart(() => {
+							console.log('录音开始');
+							onSuccess();
+						});
+						
+						// 录音结束
+						recordingManager.onStop((res) => {
+							console.log('录音结束', res);
+							callRecord.callRecordingUrl = res.tempFilePath;
+						});
+						
+						// 录音错误
+						recordingManager.onError((err) => {
+							console.error('录音错误:', err);
+						});
+						
+						// 保存录音管理器引用
+						callRecord.recordingManager = recordingManager;
+						
+					} catch (error) {
+						console.error('启动录音失败:', error);
+					}
+				},
+				
+				// 开始监听通话状态
+				startCallStatusMonitoring(callRecord, onCallEnd, customer, taskId, task) {
+					const startTime = Date.now();
+					let isCallActive = true;
+					
+					console.log(`开始监听通话状态: ${callRecord.phone}`);
+					
+				// 显示通话开始提示
+				uni.showToast({
+					title: `正在拨打 ${callRecord.phone}`,
+					icon: 'none',
+					duration: 1000
+				});
+					
+					// 使用固定时间间隔，5分钟后自动继续下一个号码
+					const timeoutTimer = setTimeout(() => {
+						if (isCallActive) {
+							console.log('通话时间到，自动继续下一个号码');
+							isCallActive = false;
+							
+							// 停止录音
+							if (callRecord.recordingManager) {
+								callRecord.recordingManager.stop();
+							}
+							
+							// 计算通话时长
+							const elapsed = Date.now() - startTime;
+							callRecord.callDuration = Math.floor(elapsed / 1000);
+							
+						// 显示超时提示
+						uni.showToast({
+							title: `通话超时，继续下一个号码`,
+							icon: 'none',
+							duration: 1000
+						});
+							
+							// 检查是否需要打标签
+							if (task && task.enableTagging === '1') {
+								// 显示标签选择器
+								this.showTagSelector(customer, callRecord, onCallEnd, taskId);
+							} else {
+								// 直接执行下一个拨号
+								setTimeout(() => {
+									onCallEnd();
+								}, 100);
+							}
+						}
+					}, this.callTimeout); // 使用配置的超时时间
+					
+					// 同时尝试检测通话状态，如果检测到通话结束则提前继续
+					const statusTimer = setInterval(() => {
+						if (!isCallActive) return;
+						
+						// 检查通话状态
+						this.getCallStatus((status) => {
+							console.log(`当前电话状态: ${status}`);
+							
+							// 如果状态为空闲(0)或错误(-1)，认为通话结束
+							if (status === 0 || status === -1) {
+								if (isCallActive) {
+							console.log('检测到通话结束，提前继续下一个号码');
+							clearInterval(statusTimer);
+							clearTimeout(timeoutTimer);
+							isCallActive = false;
+							
+							// 停止录音
+							if (callRecord.recordingManager) {
+								callRecord.recordingManager.stop();
+							}
+							
+							// 计算通话时长
+							const elapsed = Date.now() - startTime;
+							callRecord.callDuration = Math.floor(elapsed / 1000);
+							
+						// 显示通话结束提示
+						uni.showToast({
+							title: `通话结束，继续下一个号码`,
+							icon: 'success',
+							duration: 1000
+						});
+							
+							// 检查是否需要打标签
+							if (task && task.enableTagging === '1') {
+								// 显示标签选择器
+								this.showTagSelector(customer, callRecord, onCallEnd, taskId);
+							} else {
+								// 直接执行下一个拨号
+								setTimeout(() => {
+									onCallEnd();
+								}, 100);
+							}
+								}
+							}
+						});
+					}, 3000); // 每3秒检查一次
+					
+					// 保存定时器引用
+					callRecord.statusTimer = statusTimer;
+					callRecord.timeoutTimer = timeoutTimer;
+				},
+				
+				// 获取电话状态（Android App端）
+				getCallStatus(callback) {
+					try {
+						if (!plus || !plus.android) {
+							callback(-1);
+							return;
+						}
+						
+						let maintest = plus.android.runtimeMainActivity();
+						let Contexttest = plus.android.importClass("android.content.Context");
+						let telephonyManager = plus.android.importClass("android.telephony.TelephonyManager");
+						let telManager = maintest.getSystemService(Contexttest.TELEPHONY_SERVICE);
+						
+						// 获取当前电话状态
+						let currentStatus = telManager.getCallState();
+						callback(currentStatus);
+						
+						// 注册电话状态变化监听器
+						let receiver = plus.android.implements('io.dcloud.android.content.BroadcastReceiver', {
+							onReceive: (context, intent) => {
+								plus.android.importClass(intent);
+								let status = telManager.getCallState();
+								callback(status);
+							}
+						});
+						
+						let IntentFilter = plus.android.importClass("android.content.IntentFilter");
+						let filter = new IntentFilter();
+						filter.addAction(telephonyManager.ACTION_PHONE_STATE_CHANGED);
+						maintest.registerReceiver(receiver, filter);
+						
+					} catch (error) {
+						console.error('获取电话状态失败:', error);
+						callback(-1);
+					}
+				},
+				
+				// 保存通话记录
+				async saveCallRecord(callRecord) {
+					try {
+						// 调用API保存通话记录
+						console.log('保存通话记录', callRecord.consumptionAmount);
+						await callRecordApi.createCallRecord(callRecord);
+						console.log('通话记录保存成功');
+					} catch (error) {
+						console.error('保存通话记录失败:', error);
+					}
+				},
+				
+				// 检查活跃的通话
+				checkActiveCalls() {
+					// 检查是否有正在进行的自动拨号任务
+				if (this.sendingTasks.length > 0) {
+					console.log('检测到正在进行的自动拨号任务');
+					// 显示恢复提示
+					uni.showToast({
+						title: '检测到正在进行的拨号任务',
+						icon: 'none',
+						duration: 1000
+					});
+						
+						// 检查是否有拨号任务被中断
+						this.sendingTasks.forEach(taskId => {
+							const task = this.taskList.find(t => t.id === taskId);
+							if (task && task.taskName.includes('电话')) {
+								console.log(`恢复拨号任务: ${task.taskName}`);
+								// 这里可以添加恢复拨号的逻辑
+							}
+						});
+					}
+				},
+				
+				
+				// 判断是否为电话任务
+				isPhoneTask(taskName) {
+					return taskName && taskName.includes('电话');
+				},
+				
+				// 判断是否为短信任务
+				isSmsTask(taskName) {
+					return taskName && taskName.includes('短信');
+				},
+				
+				// 获取间隔时间显示文本
+				getIntervalDisplayText(task) {
+					// 检查是否有随机间隔信息（优先检查randomMin和randomMax）
+					if (task.intervalType === 'random' && task.randomMin !== undefined && task.randomMax !== undefined) {
+						return `${task.randomMin}~${task.randomMax}秒`;
+					}
+					
+					// 检查randomInterval字段
+					if (task.randomInterval !== undefined) {
+						// 如果是字符串格式 "1-5"
+						if (typeof task.randomInterval === 'string' && task.randomInterval.includes('-')) {
+							return `${task.randomInterval}秒`;
+						}
+						// 如果是数字格式
+						if (typeof task.randomInterval === 'number') {
+							return `${task.randomInterval}秒`;
+						}
+					}
+					
+					// 默认显示固定间隔
+					return `${task.interval || this.defaultInterval}秒`;
+				},
+				
+				// 处理间隔类型变化
+				onIntervalTypeChange(e) {
+					this.intervalType = e.detail.value;
+				},
+				
+				// 显示间隔时间编辑器
+				showIntervalEditor(task) {
+					this.currentEditTask = task;
+					
+					// 检查randomInterval字段
+					if (task.randomInterval !== undefined) {
+						// 如果是字符串格式 "1-5"，解析为随机时间
+						if (typeof task.randomInterval === 'string' && task.randomInterval.includes('-')) {
+							const parts = task.randomInterval.split('-');
+							if (parts.length === 2) {
+								const min = parseInt(parts[0]);
+								const max = parseInt(parts[1]);
+								if (!isNaN(min) && !isNaN(max)) {
+									this.intervalType = 'random';
+									this.randomMin = min;
+									this.randomMax = max;
+									this.intervalEditorVisible = true;
+									return;
+								}
+							}
+						}
+						// 如果是数字格式，设置为固定时间
+						if (typeof task.randomInterval === 'number') {
+							this.intervalType = 'fixed';
+							this.fixedInterval = task.randomInterval;
+							this.intervalEditorVisible = true;
+							return;
+						}
+					}
+					
+					// 检查是否有随机间隔信息
+					if (task.intervalType === 'random' && task.randomMin !== undefined && task.randomMax !== undefined) {
+						this.intervalType = 'random';
+						this.randomMin = task.randomMin;
+						this.randomMax = task.randomMax;
+					} else {
+						this.intervalType = 'fixed';
+						this.fixedInterval = task.interval || this.defaultInterval;
+					}
+					
+					// 显示编辑器
+					this.intervalEditorVisible = true;
+				},
+				
+				// 更新任务间隔时间
+				async updateTaskInterval(task) {
+					try {
+						// 统一使用randomInterval参数存储和读取
+						const interval = task.interval !== null && task.interval !== undefined ? task.interval : (typeof task.randomInterval === 'number' ? task.randomInterval : this.defaultInterval);
+						await put('/system/task', {
+							id: task.id,
+							randomInterval: interval,
+							intervalType: 'fixed' // 设置为固定时间模式
+						});
+						// 更新成功，统一设置回randomInterval参数
+						task.randomInterval = interval;
+						task.intervalType = 'fixed';
+						task.interval = undefined; // 清除旧的interval字段
+						// 更新成功，不需要提示
+				} catch (error) {
+					console.error('更新任务间隔失败:', error);
+					uni.showToast({
+						title: '更新间隔失败',
+						icon: 'none',
+						duration: 1000
+					});
+						// 恢复原值 - 统一使用randomInterval
+						if (task.intervalType === 'fixed') {
+							task.randomInterval = typeof task.randomInterval === 'number' ? task.randomInterval : this.defaultInterval;
+						}
+					}
+				},
+				
+				// 短信发送队列
+				async sendSmsQueue(customers, taskId, task) {
+					let index = 0;
+					const total = customers.length;
+					
+					// 定义发送下一条的函数
+					const sendNext = async () => {
+						try {
+							// App端检查页面实例是否仍然有效
+							// #ifdef APP-PLUS
+							if (!this || !this.$el) {
+								console.warn('页面实例已销毁，停止短信发送');
+								this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+								return;
+							}
+							// #endif
+							
+							if (index >= total || !this.sendingTasks.includes(taskId)) {
+								// 发送完成或已终止
+								this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+								
+								// 如果是正常完成才提示和更新状态
+								if (index >= total) {
+									// 更新任务状态为已完成（3）
+									try {
+										await put('/system/task', {
+											id: taskId,
+											taskStatus: '3'
+										});
+										task.taskStatus = '3';
+										this.calculateStats(); // 更新统计数据
+									} catch (error) {
+										console.error('更新任务状态失败:', error);
+									}
+									
+									uni.showToast({
+										title: `发送完成(${total}条)`,
+										icon: 'success',
+										duration: 1000
+									});
+								}
+								return;
+							}
+							
+						const customer = customers[index];
+						// 使用任务中保存的短信内容，如果没有则使用默认内容
+						const smsContent = task.smsContent || '您的业务已处理完成，请及时查看。';
+						
+						// 创建短信记录对象
+						const smsRecord = {
+							relationId: customer.id,
+							customerName: customer.customerName || '未知客户',
+							phone: customer.phone,
+							content: smsContent,
+							taskId: taskId,
+							batchNo: customer.batchNo || null,
+							tags: customer.tags || null,
+							consumptionAmount: customer.consumptionAmount
+						};
+							
+							// 使用原生方式发送短信
+							this.sendSms(null, customer.phone, smsContent, async (success) => {
+								try {
+									if (success) {
+										// 发送成功，保存记录
+										await smsRecordApi.createSmsRecord(smsRecord);
+										console.log(`已发送短信给${customer.phone} (${index + 1}/${total})`);
+									} else {
+										console.error(`发送短信失败(${customer.phone})`);
+									}
+									
+									index++;
+									
+									// 如果还有下一条，按设置的间隔时间发送
+									if (index < total && this.sendingTasks.includes(taskId)) {
+										const intervalTime = this.getNextInterval(task);
+										console.log(`等待${intervalTime}秒后发送下一条短信`);
+										setTimeout(() => {
+											sendNext();
+										}, intervalTime * 1000);
+									} else {
+										// 所有短信发送完成
+										this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+										if (index >= total) {
+											// 更新任务状态为已完成（3）
+											try {
+												await put('/system/task', {
+													id: taskId,
+													taskStatus: '3'
+												});
+												task.taskStatus = '3';
+												this.calculateStats(); // 更新统计数据
+											} catch (error) {
+												console.error('更新任务状态失败:', error);
+											}
+											
+											uni.showToast({
+												title: `发送完成(${total}条)`,
+												icon: 'success',
+												duration: 1000
+											});
+										}
+									}
+								} catch (error) {
+									console.error('保存短信记录失败:', error);
+									// 即使保存失败也继续发送下一条
+									index++;
+									if (index < total && this.sendingTasks.includes(taskId)) {
+										const intervalTime = this.getNextInterval(task);
+										setTimeout(() => {
+											sendNext();
+										}, intervalTime * 1000);
+									} else {
+										this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+									}
+								}
+							});
+							
+						} catch (error) {
+							console.error('短信发送过程出错:', error);
+							this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+						}
+					};
+					
+					// 开始发送第一条短信
+					sendNext();
+				},
+				
+				// 获取下一次发送的间隔时间
+				getNextInterval(task) {
+					// 如果是随机时间模式且有有效的随机范围
+					if (task.intervalType === 'random' && task.randomMin !== undefined && task.randomMax !== undefined && task.randomMin < task.randomMax) {
+						// 生成随机时间
+						return Math.floor(Math.random() * (task.randomMax - task.randomMin + 1)) + task.randomMin;
+					}
+					
+					// 检查randomInterval字段
+					if (task.randomInterval !== undefined) {
+						// 如果是字符串格式 "1-5"，解析为随机时间
+						if (typeof task.randomInterval === 'string' && task.randomInterval.includes('-')) {
+							const parts = task.randomInterval.split('-');
+							if (parts.length === 2) {
+								const min = parseInt(parts[0]);
+								const max = parseInt(parts[1]);
+								if (!isNaN(min) && !isNaN(max) && min < max) {
+									// 生成随机时间
+									return Math.floor(Math.random() * (max - min + 1)) + min;
+								}
+							}
+						}
+						// 如果是数字格式
+						if (typeof task.randomInterval === 'number') {
+							return task.randomInterval;
+						}
+					}
+					
+					// 默认使用固定间隔
+					return task.interval || this.defaultInterval;
+				},
+				
+				// 发送短信（使用原生方式）
+				sendSms(fp, tp, msg1, callback) {
+					try {
+						var msg = plus.messaging.createMessage(plus.messaging.TYPE_SMS);
+						if (fp) {
+							msg.from = fp;
+						}
+						if (tp) {
+							msg.to = tp; // 要发送短信的号码
+						}
+						msg.body = msg1; // 短信内容
+						msg.bodyType = "text/plain";
+						msg.silent = true;
+						console.log('发送到号码：' + msg.to);
+						
+						plus.messaging.sendMessage(msg, function() {
+							console.log("短信发送成功");
+							if (callback) callback(true);
+						}, function(error) {
+							console.log("短信发送失败: " + error.message);
+							if (callback) callback(false);
+						});
+					} catch (error) {
+						console.error('创建短信消息失败:', error);
+						if (callback) callback(false);
+					}
+				},
+				
+				// 直接发送批量短信
+				async sendBatchSmsDirect(task) {
+					try {
+						// 获取任务关联的客户列表
+						const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
+						const customers = customerResponse.rows || [];
+						
+						if (customers.length === 0) {
+							uni.showToast({
+								title: '暂无客户数据',
+								icon: 'none',
+								duration: 1000
+							});
+							return;
+						}
+						
+						// 过滤出有效的手机号码
+						const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
+						
+						if (validCustomers.length === 0) {
+							uni.showToast({
+								title: '暂无有效的手机号码',
+								icon: 'none',
+								duration: 1000
+							});
+							return;
+						}
+						
+						// 更新任务状态为进行中（2）
+						await put('/system/task', {
+							id: task.id,
+							taskStatus: '2'
+						});
+						task.taskStatus = '2';
+						this.calculateStats(); // 更新统计数据
+						
+						// 添加到发送任务列表
+						this.sendingTasks.push(task.id);
+						
+						// 提示开始发送
+						uni.showToast({
+							title: `开始发送(${validCustomers.length}条)`,
+							icon: 'none',
+							duration: 1000
+						});
+						
+						// 创建发送队列
+						this.sendSmsQueue(validCustomers, task.id, task);
+					} catch (error) {
+						console.error('获取客户列表失败:', error);
+						uni.showToast({
+							title: error.message || '获取客户列表失败',
+							icon: 'none',
+							duration: 1000
+						});
+					}
+				},
+				
+
+				
+				// 保存间隔时间设置
+				async saveIntervalSetting() {
+					if (!this.currentEditTask) return;
+					
+					try {
+						// 验证随机时间模式的输入
+						if (this.intervalType === 'random') {
+							if (this.randomMin === undefined || this.randomMax === undefined || this.randomMin < 1 || this.randomMax < 1) {
+								uni.showToast({
+									title: '请输入有效的时间范围',
+									icon: 'none'
+								});
+								return;
+							}
+							if (this.randomMin >= this.randomMax) {
+								uni.showToast({
+									title: '最小值必须小于最大值',
+									icon: 'none'
+								});
+								return;
+							}
+						} else if (this.fixedInterval === undefined || this.fixedInterval < 1) {
+							// 验证固定时间模式的输入
+							uni.showToast({
+									title: '请输入有效的固定时间',
+									icon: 'none'
+								});
+							return;
+						}
+						
+						// 构建更新数据
+						const updateData = {
+							id: this.currentEditTask.id
+						};
+						
+						// 根据间隔类型设置不同的字段
+						if (this.intervalType === 'fixed') {
+							// 固定时间模式 - 统一使用randomInterval参数存储
+							updateData.randomInterval = this.fixedInterval;
+							updateData.intervalType = 'fixed';
+							// 更新任务对象
+							this.currentEditTask.randomInterval = this.fixedInterval;
+							this.currentEditTask.intervalType = 'fixed';
+							this.currentEditTask.randomMin = undefined;
+							this.currentEditTask.randomMax = undefined;
+						} else {
+							// 随机时间模式 - 统一使用randomInterval参数存储范围
+							updateData.randomInterval = `${this.randomMin}-${this.randomMax}`; // 存储为范围字符串
+							updateData.intervalType = 'random';
+							updateData.randomMin = this.randomMin;
+							updateData.randomMax = this.randomMax;
+							// 更新任务对象
+							this.currentEditTask.randomInterval = `${this.randomMin}-${this.randomMax}`;
+							this.currentEditTask.intervalType = 'random';
+							this.currentEditTask.randomMin = this.randomMin;
+							this.currentEditTask.randomMax = this.randomMax;
+						}
+						
+						// 调用API更新任务
+						await put('/system/task', updateData);
+							
+						// 提示更新成功
+						uni.showToast({
+							title: '更新成功',
+							icon: 'success'
+						});
+							
+						// 关闭编辑器
+						this.intervalEditorVisible = false;
+					} catch (error) {
+						console.error('保存间隔设置失败:', error);
+						uni.showToast({
+							title: '保存失败',
+							icon: 'none'
+						});
+					}
+				},
+				
+				// 终止批量发送短信或拨号
+				stopBatchSms(taskId) {
+					// 从发送任务列表中移除
+					this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+					
+					// 获取任务信息判断类型
+					const task = this.taskList.find(t => t.id === taskId);
+					const taskType = task && task.taskName.includes('短信') ? '短信' : '拨号';
+					
+					// 提示已终止
+					uni.showToast({
+						title: `已终止${taskType}`,
+						icon: 'none',
+						duration: 1000
 					});
 				},
 				
-				// 显示短信编辑弹窗
-				showSmsDialog(task) {
-					this.currentTask = task;
-					this.smsContent = '';
-					this.smsDialogVisible = true;
+				// 加载电话状态标签
+				async loadPhoneStatusTags() {
+					try {
+						const response = await get('/system/dict/data/type/phone_status', {}, {
+							showLoading: false
+						});
+						this.phoneStatusTags = response.data || [];
+					} catch (error) {
+						console.error('加载电话状态标签失败:', error);
+					}
 				},
 				
-				// 发送批量短信
-				async sendBatchSms() {
-					if (!this.currentTask) {
-						uni.showToast({
-							title: '任务信息错误',
-							icon: 'none'
+				// 加载用户自定义标签
+				async loadUserDefinedTags() {
+					try {
+						const response = await get('/system/userDefinedTag/tagsByUser', {}, {
+							showLoading: false
 						});
-						this.smsDialogVisible = false;
-						return;
+						this.userDefinedTags = response.data || [];
+					} catch (error) {
+						console.error('加载用户自定义标签失败:', error);
 					}
+				},
+				
+				// 选择标签
+				selectTag(tagName) {
+					this.selectedTag = tagName;
+				},
+				
+				// 跳过打标签
+				skipTagging() {
+					this.tagSelectorVisible = false;
+					this.selectedTag = '';
+					this.currentCustomer = null;
 					
-					if (!this.smsContent.trim()) {
-						uni.showToast({
-							title: '短信内容不能为空',
-							icon: 'none'
-						});
-						return;
+					// 执行下一个拨号
+					if (this.pendingCallNext) {
+						this.pendingCallNext();
+						this.pendingCallNext = null;
 					}
-					
-					if (this.smsContent.length > this.maxSmsLength) {
+				},
+				
+				// 确认标签选择
+				async confirmTagSelection() {
+					if (!this.selectedTag) {
 						uni.showToast({
-							title: `短信内容不能超过${this.maxSmsLength}个字符`,
+							title: '请选择标签',
 							icon: 'none'
 						});
 						return;
 					}
 					
 					try {
-						// 显示加载提示
-						uni.showLoading({
-							title: '发送中...'
+						// 更新客户标签
+						await put('/system/customer', {
+							id: this.currentCustomer.customerId,
+							tags: this.selectedTag
 						});
 						
-						// 调用后端API发送批量短信
-						const response = await post('/system/sms/sendBatch', {
-							taskId: this.currentTask.id,
-							content: this.smsContent
-						});
+						console.log('标签更新成功:', this.selectedTag);
 						
-						if (response.code === 200) {
-							uni.showToast({
-								title: '发送成功',
-								icon: 'success'
-							});
-							this.smsDialogVisible = false;
-						} else {
-							uni.showToast({
-								title: response.msg || '发送失败',
-								icon: 'none'
-							});
+						// 更新通话记录中的标签
+						if (this.currentCallRecord) {
+							this.currentCallRecord.tags = this.selectedTag;
+							console.log('通话记录标签已更新:', this.selectedTag);
+						}
+						
+						// 关闭弹窗
+						this.tagSelectorVisible = false;
+						this.selectedTag = '';
+						this.currentCustomer = null;
+						
+						// 执行下一个拨号
+						if (this.pendingCallNext) {
+							this.pendingCallNext();
+							this.pendingCallNext = null;
 						}
 					} catch (error) {
-						console.error('发送批量短信失败:', error);
+						console.error('更新标签失败:', error);
 						uni.showToast({
-							title: error.message || '发送失败',
+							title: '更新标签失败',
 							icon: 'none'
 						});
-					} finally {
-						uni.hideLoading();
+					}
+				},
+				
+			// 显示标签选择器
+			showTagSelector(customer, callRecord, callNextCallback, taskId) {
+				this.currentCustomer = customer;
+				this.currentCallRecord = callRecord;
+				this.pendingCallNext = callNextCallback;
+				this.currentTaskId = taskId;
+				// 默认选择"已拨号"
+				this.selectedTag = '已拨号';
+				this.tagSelectorVisible = true;
+			},
+				
+				// 切换打标签开关
+				async toggleTagging(task) {
+					try {
+						const newValue = task.enableTagging === '1' ? '0' : '1';
+						
+						// 更新任务的打标签开关
+						await put('/system/task', {
+							id: task.id,
+							enableTagging: newValue
+						});
+						
+						// 更新本地数据
+						task.enableTagging = newValue;
+						
+						// 提示
+						uni.showToast({
+							title: newValue === '1' ? '已开启打标签' : '已关闭打标签',
+							icon: 'success',
+							duration: 1500
+						});
+					} catch (error) {
+						console.error('切换打标签开关失败:', error);
+						uni.showToast({
+							title: '操作失败',
+							icon: 'none'
+						});
 					}
 				}
 			}
@@ -440,6 +1509,13 @@
 		margin-bottom: 16rpx;
 	}
 	
+	.task-name-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin-bottom: 8rpx;
+	}
+	
 	.task-name {
 		font-size: 32rpx;
 		font-weight: 600;
@@ -448,8 +1524,54 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		display: block;
-		margin-bottom: 8rpx;
+		flex: 1;
+	}
+	
+	.tag-switch-wrapper {
+		display: flex;
+		align-items: center;
+		gap: 8rpx;
+		margin-left: 16rpx;
+		flex-shrink: 0;
+	}
+	
+	.tag-switch-label {
+		font-size: 24rpx;
+		color: #8e8e93;
+	}
+	
+	.tag-switch {
+		width: 80rpx;
+		height: 40rpx;
+		background-color: #e5e5ea;
+		border-radius: 20rpx;
+		position: relative;
+		transition: background-color 0.3s ease;
+	}
+	
+	.tag-switch-on {
+		background-color: #34c759;
+	}
+	
+	.tag-switch-handle {
+		width: 36rpx;
+		height: 36rpx;
+		background-color: #ffffff;
+		border-radius: 18rpx;
+		position: absolute;
+		top: 2rpx;
+		left: 2rpx;
+		transition: left 0.3s ease;
+		box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.2);
+	}
+	
+	.tag-switch-on .tag-switch-handle {
+		left: 42rpx;
+	}
+	
+	.tag-switch-disabled {
+		opacity: 0.4;
+		pointer-events: none;
 	}
 	
 	.task-status {
@@ -490,7 +1612,7 @@
 	.info-item {
 		flex: 1;
 		display: flex;
-		justify-content: space-between;
+		/* justify-content: space-between; */
 		align-items: center;
 		padding: 0 16rpx;
 	}
@@ -554,9 +1676,16 @@
 		transform: scale(0.95);
 	}
 	
+	.dial-btn[disabled] {
+		background-color: #d1d5db;
+		color: #9ca3af;
+		opacity: 0.6;
+		box-shadow: none;
+	}
+	
 	/* 批量短信按钮 */
 	.sms-btn {
-		background-color: #5AC8FA;
+		background-color: #007AFF;
 		color: #ffffff;
 		padding: 12rpx 32rpx;
 		border-radius: 16rpx;
@@ -567,6 +1696,62 @@
 		width: auto;
 		box-shadow: 0 2rpx 8rpx rgba(90, 200, 250, 0.3);
 		line-height: 1.4;
+	}
+	
+	.sms-btn[disabled] {
+		background-color: #d1d5db;
+		color: #9ca3af;
+		opacity: 0.6;
+		box-shadow: none;
+	}
+	
+	/* 终止拨号按钮 */
+	.stop-btn {
+		background-color: #FF3B30;
+		color: #ffffff;
+		padding: 12rpx 32rpx;
+		border-radius: 16rpx;
+		font-size: 26rpx;
+		font-weight: 600;
+		border: none;
+		overflow: visible;
+		width: auto;
+		box-shadow: 0 2rpx 8rpx rgba(255, 59, 48, 0.3);
+		line-height: 1.4;
+	}
+	
+	.stop-btn:active {
+		transform: scale(0.95);
+	}
+	
+	/* 间隔时间设置 */
+	.interval-setting {
+		display: flex;
+		align-items: center;
+		gap: 8rpx;
+		background-color: #f2f2f7;
+		padding: 8rpx 16rpx;
+		border-radius: 16rpx;
+	}
+	
+	.interval-label {
+		font-size: 24rpx;
+		color: #8e8e93;
+	}
+	
+	.interval-input {
+		width: 80rpx;
+		text-align: center;
+		background-color: transparent;
+		border: none;
+		font-size: 24rpx;
+		color: #007AFF;
+		font-weight: 600;
+	}
+	
+	.interval-unit {
+		font-size: 24rpx;
+		color: #8e8e93;
 	}
 	
 	.sms-btn:active {
@@ -703,5 +1888,254 @@
 	.confirm-btn {
 		background-color: #007AFF;
 		color: #ffffff;
+	}
+	
+	/* 时间间隔显示样式 */
+	.interval-value {
+		font-size: 24rpx;
+		color: #007AFF;
+		font-weight: 600;
+		margin: 0 8rpx;
+	}
+	
+	.edit-interval-btn {
+		background-color: #007AFF;
+		color: #ffffff;
+		padding: 4rpx 16rpx;
+		border-radius: 12rpx;
+		font-size: 22rpx;
+	}
+	
+	.edit-interval-btn[disabled] {
+		background-color: #d1d5db;
+		color: #9ca3af;
+		opacity: 0.6;
+	}
+	
+	/* 时间间隔编辑器样式 */
+	.interval-editor-overlay {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		z-index: 9999;
+	}
+	
+	.interval-editor-content {
+		width: 80%;
+		max-width: 300px;
+		background-color: white;
+		border-radius: 16rpx;
+		overflow: hidden;
+	}
+	
+	.interval-editor-header {
+		padding: 24rpx;
+		border-bottom: 1rpx solid #f2f2f7;
+		text-align: center;
+	}
+	
+	.editor-title {
+		font-size: 32rpx;
+		font-weight: bold;
+		color: #000000;
+	}
+	
+	.interval-editor-body {
+		padding: 32rpx;
+	}
+	
+	.interval-type-selector {
+		margin-bottom: 24rpx;
+	}
+	
+	.radio-item {
+		display: flex;
+		align-items: center;
+		margin-bottom: 16rpx;
+		font-size: 28rpx;
+	}
+	
+	.interval-setting-item {
+		margin-bottom: 24rpx;
+	}
+	
+	.setting-label {
+		display: block;
+		font-size: 28rpx;
+		color: #000000;
+		margin-bottom: 12rpx;
+	}
+	
+	.input-group {
+		display: flex;
+		align-items: center;
+	}
+	
+	.random-range-group {
+		display: flex;
+		align-items: center;
+	}
+	
+	.number-input {
+		width: 120rpx;
+		height: 64rpx;
+		border: 1rpx solid #d1d5db;
+		border-radius: 8rpx;
+		text-align: center;
+		font-size: 28rpx;
+	}
+	
+	.time-unit {
+		margin-left: 12rpx;
+		color: #8e8e93;
+		font-size: 28rpx;
+	}
+	
+	.range-separator {
+		margin: 0 16rpx;
+		color: #8e8e93;
+		font-size: 28rpx;
+	}
+	
+	.range-tip {
+		display: block;
+		font-size: 24rpx;
+		color: #8e8e93;
+		margin-top: 8rpx;
+	}
+	
+	.interval-editor-footer {
+		display: flex;
+		border-top: 1rpx solid #f2f2f7;
+	}
+	
+	/* 标签选择器样式 */
+	.tag-selector-overlay {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		z-index: 9999;
+	}
+	
+	.tag-selector-content {
+		width: 85%;
+		max-width: 320px;
+		background-color: white;
+		border-radius: 20rpx;
+		overflow: hidden;
+		max-height: 80vh;
+		display: flex;
+		flex-direction: column;
+	}
+	
+	.tag-selector-header {
+		padding: 32rpx;
+		border-bottom: 1rpx solid #f2f2f7;
+		text-align: center;
+	}
+	
+	.selector-title {
+		font-size: 36rpx;
+		font-weight: bold;
+		color: #000000;
+	}
+	
+	.tag-selector-body {
+		padding: 24rpx 32rpx;
+		overflow-y: auto;
+		flex: 1;
+	}
+	
+	.customer-info {
+		background-color: #f2f2f7;
+		padding: 24rpx;
+		border-radius: 16rpx;
+		margin-bottom: 24rpx;
+	}
+	
+	.customer-name {
+		display: block;
+		font-size: 30rpx;
+		font-weight: bold;
+		color: #000000;
+		margin-bottom: 8rpx;
+	}
+	
+	.customer-phone {
+		display: block;
+		font-size: 26rpx;
+		color: #8e8e93;
+	}
+	
+	.tag-group {
+		margin-bottom: 32rpx;
+	}
+	
+	.group-title {
+		display: block;
+		font-size: 28rpx;
+		font-weight: bold;
+		color: #000000;
+		margin-bottom: 16rpx;
+	}
+	
+	.tag-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16rpx;
+	}
+	
+	.tag-item {
+		padding: 12rpx 24rpx;
+		background-color: #f2f2f7;
+		border-radius: 16rpx;
+		border: 2rpx solid transparent;
+		transition: all 0.2s ease;
+	}
+	
+	.tag-item text {
+		font-size: 26rpx;
+		color: #000000;
+	}
+	
+	.tag-selected {
+		background-color: #007AFF;
+		border-color: #007AFF;
+	}
+	
+	.tag-selected text {
+		color: #ffffff;
+		font-weight: bold;
+	}
+	
+	.tag-selector-footer {
+		display: flex;
+		border-top: 1rpx solid #f2f2f7;
+		padding: 0;
+	}
+	
+	.tag-selector-footer .dialog-btn {
+		flex: 1;
+		padding: 28rpx 0;
+		text-align: center;
+		font-size: 30rpx;
+		font-weight: 600;
+		border-radius: 0;
+	}
+	
+	.tag-selector-footer .cancel-btn {
+		border-right: 1rpx solid #f2f2f7;
 	}
 </style>

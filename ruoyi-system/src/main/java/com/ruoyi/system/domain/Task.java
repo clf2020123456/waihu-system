@@ -34,13 +34,24 @@ public class Task extends BaseEntity
 
     /** 随机时间间隔（秒） */
     @Excel(name = "随机时间间隔", readConverterExp = "秒=")
-    private Long randomInterval;
+    private String randomInterval;
 
     /** 客户ID列表（用于批量操作） */
     private List<Long> customerIds;
 
     /** 任务类型（1电话 2短信） */
     private String type;
+
+    /** 是否打标签（0否 1是） */
+    @Excel(name = "是否打标签", readConverterExp = "0=否,1=是")
+    private String enableTagging;
+
+    /** 短信内容（用于短信任务） */
+    @Excel(name = "短信内容")
+    private String smsContent;
+
+    /** 客户数量（用于列表展示） */
+    private Integer customerCount;
 
     public void setId(Long id)
     {
@@ -82,12 +93,12 @@ public class Task extends BaseEntity
         return taskStatus;
     }
 
-    public void setRandomInterval(Long randomInterval)
+    public void setRandomInterval(String randomInterval)
     {
         this.randomInterval = randomInterval;
     }
 
-    public Long getRandomInterval()
+    public String getRandomInterval()
     {
         return randomInterval;
     }
@@ -112,6 +123,36 @@ public class Task extends BaseEntity
         return type;
     }
 
+    public void setEnableTagging(String enableTagging)
+    {
+        this.enableTagging = enableTagging;
+    }
+
+    public String getEnableTagging()
+    {
+        return enableTagging;
+    }
+
+    public void setCustomerCount(Integer customerCount)
+    {
+        this.customerCount = customerCount;
+    }
+
+    public Integer getCustomerCount()
+    {
+        return customerCount;
+    }
+
+    public void setSmsContent(String smsContent)
+    {
+        this.smsContent = smsContent;
+    }
+
+    public String getSmsContent()
+    {
+        return smsContent;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -122,6 +163,8 @@ public class Task extends BaseEntity
             .append("randomInterval", getRandomInterval())
             .append("customerIds", getCustomerIds())
             .append("type", getType())
+            .append("enableTagging", getEnableTagging())
+            .append("smsContent", getSmsContent())
             .append("createTime", getCreateTime())
             .toString();
     }

@@ -1,7 +1,9 @@
 package com.ruoyi.system.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletRequest;
 
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
@@ -44,12 +46,35 @@ public class CustomerController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:customer:list')")
     @GetMapping("/list")
-    public TableDataInfo list(@RequestParam(required = false) Integer pageNum, 
-                             @RequestParam(required = false) Integer pageSize, 
-                             @RequestParam(required = false) String customerName, 
-                             @RequestParam(required = false) String phone, 
-                             @RequestParam(required = false) String[] tags)
+    public TableDataInfo list(@RequestParam(required = false) Integer pageNum,
+                             @RequestParam(required = false) Integer pageSize,
+                             @RequestParam(required = false) String customerName,
+                             @RequestParam(required = false) String phone,
+                             @RequestParam(required = false) String batchNo,
+                             @RequestParam(required = false) String tags,
+                             @RequestParam(required = false) String smsStatus,
+                             @RequestParam(required = false) BigDecimal consumptionAmount,
+                             @RequestParam(required = false) Long userId,
+                             @RequestParam(required = false) Long groupUserId,
+                             @RequestParam(required = false) String orderByColumn,
+                             @RequestParam(required = false) String isAsc,
+                             HttpServletRequest request)
     {
+        // 添加调试日志 - 打印所有接收到的参数
+        System.out.println("=== 客户查询参数调试 ===");
+        System.out.println("pageNum: " + pageNum);
+        System.out.println("pageSize: " + pageSize);
+        System.out.println("customerName: " + customerName);
+        System.out.println("phone: " + phone);
+        System.out.println("batchNo: " + batchNo);
+        System.out.println("tags: " + tags);
+        System.out.println("smsStatus: " + smsStatus);
+        System.out.println("consumptionAmount: " + consumptionAmount);
+        System.out.println("userId: " + userId);
+        System.out.println("groupUserId: " + groupUserId);
+        System.out.println("orderByColumn: " + orderByColumn);
+        System.out.println("isAsc: " + isAsc);
+        
         // 创建Customer对象并设置查询条件
         Customer customer = new Customer();
         if (StringUtils.isNotEmpty(customerName)) {
@@ -58,11 +83,26 @@ public class CustomerController extends BaseController
         if (StringUtils.isNotEmpty(phone)) {
             customer.setPhone(phone);
         }
-        // 处理tags参数，将数组转为逗号分隔的字符串
-        if (tags != null && tags.length > 0) {
-            customer.setTags(String.join(",", tags));
+        if (StringUtils.isNotEmpty(batchNo)) {
+            customer.setBatchNo(batchNo);
         }
-        
+        if (StringUtils.isNotEmpty(smsStatus)) {
+            customer.setSmsStatus(smsStatus);
+        }
+        customer.setConsumptionAmount(consumptionAmount);
+
+        if (userId != null) {
+            customer.setUserId(userId);
+        }
+        if (groupUserId != null) {
+            customer.setGroupUserId(groupUserId);
+        }
+        // 处理tags参数，直接设置为单个标签值
+        if (StringUtils.isNotEmpty(tags)) {
+            customer.setTags(tags);
+            System.out.println("设置tags参数: " + tags);
+        }
+
         startPage();
         List<Customer> list = customerService.selectCustomerList(customer);
         return getDataTable(list);
@@ -95,7 +135,7 @@ public class CustomerController extends BaseController
     /**
      * 导入客户数据
      */
-    @PreAuthorize("@ss.hasPermi('system:customer:import')")
+//    @PreAuthorize("@ss.hasPermi('system:customer:import')")
     @Log(title = "客户管理", businessType = BusinessType.IMPORT)
     @PostMapping("/import")
     public AjaxResult importCustomer(MultipartFile file)
@@ -107,17 +147,58 @@ public class CustomerController extends BaseController
 
             // 批量插入客户数据
             int successNum = 0;
+            int skipNum = 0;
             for (Customer customer : customerList)
             {
                 // 检查必填字段
                 if (StringUtils.isNotEmpty(customer.getCustomerName()) && StringUtils.isNotEmpty(customer.getPhone()))
                 {
-                    customerService.insertCustomer(customer);
-                    successNum++;
+                    // 获取当前客户的姓名和批次号
+                    String customerName = customer.getCustomerName();
+                    String batchNo = customer.getBatchNo();
+
+                    // 查询数据库中是否存在相同姓名和批次号的客户，并且标签不等于"未拨号"
+                    boolean exists = false;
+                    if (StringUtils.isNotEmpty(customerName) && StringUtils.isNotEmpty(batchNo))
+                    {
+                        Customer searchCondition = new Customer();
+                        searchCondition.setCustomerName(customerName);
+                        searchCondition.setBatchNo(batchNo);
+                        List<Customer> existingCustomers = customerService.selectCustomerList(searchCondition);
+
+                        // 检查是否存在相同姓名和批次号的客户
+                        if (!existingCustomers.isEmpty())
+                        {
+                            exists = true;
+                            // 检查标签是否不等于"未拨号"
+                            for (Customer existingCustomer : existingCustomers)
+                            {
+                                String existingTags = existingCustomer.getTags();
+                                if (StringUtils.isEmpty(existingTags) || !existingTags.contains("未拨号"))
+                                {
+                                    // 如果存在相同姓名和批次号但标签不等于"未拨号"的客户，则不跳过
+                                    exists = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (exists)
+                    {
+                        // 存在相同姓名和批次号且标签等于"未拨号"的客户，跳过
+                        skipNum++;
+                    }
+                    else
+                    {
+                        // 不存在相同姓名和批次号的客户，或者存在但标签不等于"未拨号"，新增客户
+                        customerService.insertCustomer(customer);
+                        successNum++;
+                    }
                 }
             }
 
-            return AjaxResult.success("导入成功，共导入" + successNum + "条有效数据");
+            return AjaxResult.success("导入成功，共导入" + successNum + "条有效数据，跳过" + skipNum + "条数据");
         }
         catch (Exception e)
         {

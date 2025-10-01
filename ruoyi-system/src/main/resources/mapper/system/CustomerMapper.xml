@@ -30,8 +30,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <where>  
             <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
             <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
-            <if test="batchNo != null  and batchNo != ''"> and batch_no like concat('%', #{batchNo}, '%')</if>
-            <if test="tags != null  and tags != ''"> and tags like concat('%', #{tags}, '%')</if>
+            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
+            <if test="tags != null  and tags != ''">
+                <bind name="tagsArray" value="tags.split(',')" />
+                <foreach collection="tagsArray" item="tag" open="and (" close=")" separator=" and ">
+                    tags like concat('%', #{tag}, '%')
+                </foreach>
+            </if>
             <if test="smsStatus != null  and smsStatus != ''"> and sms_status like concat('%', #{smsStatus}, '%')</if>
             <if test="consumptionAmount != null  and consumptionAmount != ''"> and consumption_amount like concat('%', #{consumptionAmount}, '%')</if>
             <if test="userId != null "> and user_id = #{userId}</if>

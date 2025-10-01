@@ -100,13 +100,41 @@
 				},
 				
 				// 验证码
-				captchaUrl: ''
+				captchaUrl: '',
+				
+				// 定时器引用
+				loginTimer: null
 			}
 		},
 		onLoad() {
 			// 页面加载时不自动获取验证码，等用户开始输入时再获取
 		},
+		onHide() {
+			// 页面隐藏时清理定时器
+			this.clearLoginTimer();
+		},
+		onUnload() {
+			// 页面卸载时清理定时器
+			this.clearLoginTimer();
+		},
 		methods: {
+			// 清理登录定时器
+			clearLoginTimer() {
+				try {
+					if (this.loginTimer) {
+						clearTimeout(this.loginTimer);
+						this.loginTimer = null;
+						
+						// App端额外清理
+						// #ifdef APP-PLUS
+						console.log('App端清理登录定时器完成');
+						// #endif
+					}
+				} catch (error) {
+					console.error('清理登录定时器时出错:', error);
+				}
+			},
+			
 			// 返回上一页
 			goBack() {
 				uni.navigateBack();
@@ -194,10 +222,22 @@
 						});
 						
 						// 登录成功后跳转到我的页面
-						setTimeout(() => {
-							uni.switchTab({
-								url: '/pages/profile/profile'
-							});
+						this.loginTimer = setTimeout(() => {
+							try {
+								// App端检查页面实例是否仍然有效
+								// #ifdef APP-PLUS
+								if (!this || !this.$el) {
+									console.warn('页面实例已销毁，取消跳转');
+									return;
+								}
+								// #endif
+								
+								uni.switchTab({
+									url: '/pages/profile/profile'
+								});
+							} catch (error) {
+								console.error('跳转页面时出错:', error);
+							}
 						}, 1500);
 					} else {
 						// 显示服务器返回的错误信息

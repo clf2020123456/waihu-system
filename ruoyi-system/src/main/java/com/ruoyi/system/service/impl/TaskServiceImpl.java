@@ -12,22 +12,22 @@ import com.ruoyi.system.service.ITaskCustomerRelationService;
 
 /**
  * 任务Service业务层处理
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
 @Service
-public class TaskServiceImpl implements ITaskService 
+public class TaskServiceImpl implements ITaskService
 {
     @Autowired
     private TaskMapper taskMapper;
-    
+
     @Autowired
     private ITaskCustomerRelationService taskCustomerRelationService;
 
     /**
      * 查询任务
-     * 
+     *
      * @param id 任务主键
      * @return 任务
      */
@@ -39,7 +39,7 @@ public class TaskServiceImpl implements ITaskService
 
     /**
      * 查询任务列表
-     * 
+     *
      * @param task 任务
      * @return 任务
      */
@@ -51,7 +51,7 @@ public class TaskServiceImpl implements ITaskService
 
     /**
      * 新增任务
-     * 
+     *
      * @param task 任务
      * @return 结果
      */
@@ -59,9 +59,10 @@ public class TaskServiceImpl implements ITaskService
     public int insertTask(Task task)
     {
         task.setCreateTime(DateUtils.getNowDate());
+        task.setTaskStatus("1");
         // 插入任务
         int result = taskMapper.insertTask(task);
-        
+
         // 如果有客户ID列表和任务类型，则创建任务客户关联
         if (result > 0 && task.getCustomerIds() != null && !task.getCustomerIds().isEmpty() && task.getType() != null) {
             for (Long customerId : task.getCustomerIds()) {
@@ -73,13 +74,13 @@ public class TaskServiceImpl implements ITaskService
                 taskCustomerRelationService.insertTaskCustomerRelation(relation);
             }
         }
-        
+
         return result;
     }
 
     /**
      * 修改任务
-     * 
+     *
      * @param task 任务
      * @return 结果
      */
@@ -91,7 +92,7 @@ public class TaskServiceImpl implements ITaskService
 
     /**
      * 批量删除任务
-     * 
+     *
      * @param ids 需要删除的任务主键
      * @return 结果
      */
@@ -103,7 +104,7 @@ public class TaskServiceImpl implements ITaskService
 
     /**
      * 删除任务信息
-     * 
+     *
      * @param id 任务主键
      * @return 结果
      */

@@ -58,4 +58,13 @@ public interface ISmsRecordService
      * @return 结果
      */
     public int deleteSmsRecordById(Long id);
+
+    /**
+     * 根据当前用户应用数据权限
+     * 
+     * @param smsRecord 短信记录查询对象
+     * @param currentUserId 当前用户ID
+     * @return 应用权限后的短信记录查询对象
+     */
+    public SmsRecord applyDataPermission(SmsRecord smsRecord, Long currentUserId);
 }

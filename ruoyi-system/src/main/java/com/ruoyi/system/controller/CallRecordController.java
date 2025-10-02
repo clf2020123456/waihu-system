@@ -19,6 +19,7 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.CallRecord;
 import com.ruoyi.system.domain.vo.CallStatisticsVO;
 import com.ruoyi.system.service.ICallRecordService;
@@ -45,6 +46,16 @@ public class CallRecordController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(CallRecord callRecord)
     {
+        // 数据权限控制：根据当前登录用户的角色过滤通话记录数据
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        
+        if (!isAdmin) {
+            // 非超级管理员需要根据角色过滤数据
+            callRecord = callRecordService.applyDataPermission(callRecord, currentUserId);
+        }
+        // 超级管理员可以看到所有通话记录，不需要额外设置
+        
         startPage();
         List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);
         return getDataTable(list);

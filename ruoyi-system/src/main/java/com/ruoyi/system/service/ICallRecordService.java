@@ -68,4 +68,13 @@ public interface ICallRecordService
      * @return 统计数据
      */
     public CallStatisticsVO selectCallStatistics(Map<String, Object> params);
+
+    /**
+     * 根据当前用户应用数据权限
+     * 
+     * @param callRecord 通话记录查询对象
+     * @param currentUserId 当前用户ID
+     * @return 应用权限后的通话记录查询对象
+     */
+    public CallRecord applyDataPermission(CallRecord callRecord, Long currentUserId);
 }

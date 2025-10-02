@@ -27,17 +27,32 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <select id="selectCallRecordList" parameterType="CallRecord" resultMap="CallRecordResult">
-        <include refid="selectCallRecordVo"/>
+        SELECT cr.* FROM call_record cr
+        LEFT JOIN task_customer_relation tcr ON cr.relation_id = tcr.id
+        LEFT JOIN customer c ON tcr.customer_id = c.id
         <where>  
-            <if test="relationId != null "> and relation_id = #{relationId}</if>
-            <if test="taskId != null "> and task_id = #{taskId}</if>
-            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
-            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
-            <if test="tags != null  and tags != ''"> and tags = #{tags}</if>
-            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
-            <if test="consumptionAmount != null "> and consumption_amount = #{consumptionAmount}</if>
-            <if test="callDuration != null "> and call_duration = #{callDuration}</if>
-            <if test="callRecordingUrl != null  and callRecordingUrl != ''"> and call_recording_url = #{callRecordingUrl}</if>
+            <if test="relationId != null "> and cr.relation_id = #{relationId}</if>
+            <if test="taskId != null "> and cr.task_id = #{taskId}</if>
+            <if test="batchNo != null  and batchNo != ''"> and cr.batch_no = #{batchNo}</if>
+            <if test="customerName != null  and customerName != ''"> and cr.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="tags != null  and tags != ''"> and cr.tags = #{tags}</if>
+            <if test="phone != null  and phone != ''"> and cr.phone like concat('%', #{phone}, '%')</if>
+            <if test="consumptionAmount != null "> and cr.consumption_amount = #{consumptionAmount}</if>
+            <if test="callDuration != null "> and cr.call_duration = #{callDuration}</if>
+            <if test="callRecordingUrl != null  and callRecordingUrl != ''"> and cr.call_recording_url = #{callRecordingUrl}</if>
+            
+            <!-- 数据权限过滤：按用户ID列表（业务员、部长） -->
+            <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">
+                and c.user_id in
+                <foreach collection="params.dataPermissionUserIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+            </if>
+            
+            <!-- 数据权限过滤：按集团用户ID（公司管理员） -->
+            <if test="params.dataPermissionGroupUserId != null">
+                and c.group_user_id = #{params.dataPermissionGroupUserId}
+            </if>
         </where>
     </select>
     

@@ -26,16 +26,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <select id="selectSmsRecordList" parameterType="SmsRecord" resultMap="SmsRecordResult">
-        <include refid="selectSmsRecordVo"/>
+        SELECT sr.* FROM sms_record sr
+        LEFT JOIN task_customer_relation tcr ON sr.relation_id = tcr.id
+        LEFT JOIN customer c ON tcr.customer_id = c.id
         <where>  
-            <if test="relationId != null "> and relation_id = #{relationId}</if>
-            <if test="taskId != null "> and task_id = #{taskId}</if>
-            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
-            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
-            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
-            <if test="consumptionAmount != null "> and consumption_amount = #{consumptionAmount}</if>
-            <if test="smsContent != null  and smsContent != ''"> and sms_content like concat('%', #{smsContent}, '%')</if>
-            <if test="replyContent != null  and replyContent != ''"> and reply_content like concat('%', #{replyContent}, '%')</if>
+            <if test="relationId != null "> and sr.relation_id = #{relationId}</if>
+            <if test="taskId != null "> and sr.task_id = #{taskId}</if>
+            <if test="batchNo != null  and batchNo != ''"> and sr.batch_no = #{batchNo}</if>
+            <if test="customerName != null  and customerName != ''"> and sr.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="phone != null  and phone != ''"> and sr.phone like concat('%', #{phone}, '%')</if>
+            <if test="consumptionAmount != null "> and sr.consumption_amount = #{consumptionAmount}</if>
+            <if test="smsContent != null  and smsContent != ''"> and sr.sms_content like concat('%', #{smsContent}, '%')</if>
+            <if test="replyContent != null  and replyContent != ''"> and sr.reply_content like concat('%', #{replyContent}, '%')</if>
+            
+            <!-- 数据权限过滤：按用户ID列表（业务员、部长） -->
+            <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">
+                and c.user_id in
+                <foreach collection="params.dataPermissionUserIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+            </if>
+            
+            <!-- 数据权限过滤：按集团用户ID（公司管理员） -->
+            <if test="params.dataPermissionGroupUserId != null">
+                and c.group_user_id = #{params.dataPermissionGroupUserId}
+            </if>
         </where>
     </select>
     

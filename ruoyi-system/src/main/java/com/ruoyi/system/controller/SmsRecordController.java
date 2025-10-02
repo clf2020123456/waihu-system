@@ -16,6 +16,7 @@ import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.SmsRecord;
 import com.ruoyi.system.service.ISmsRecordService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
@@ -41,6 +42,16 @@ public class SmsRecordController extends BaseController
     @GetMapping("/list")
     public TableDataInfo list(SmsRecord smsRecord)
     {
+        // 数据权限控制：根据当前登录用户的角色过滤短信记录数据
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        
+        if (!isAdmin) {
+            // 非超级管理员需要根据角色过滤数据
+            smsRecord = smsRecordService.applyDataPermission(smsRecord, currentUserId);
+        }
+        // 超级管理员可以看到所有短信记录，不需要额外设置
+        
         startPage();
         List<SmsRecord> list = smsRecordService.selectSmsRecordList(smsRecord);
         return getDataTable(list);

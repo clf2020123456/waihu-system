@@ -28,6 +28,7 @@ import com.ruoyi.framework.manager.factory.AsyncFactory;
 import com.ruoyi.framework.security.context.AuthenticationContextHolder;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.system.service.IOemSystemService;
 
 /**
  * 登录校验方法
@@ -52,6 +53,9 @@ public class SysLoginService
     @Autowired
     private ISysConfigService configService;
 
+    @Autowired
+    private IOemSystemService oemSystemService;
+
     /**
      * 登录验证
      * 
@@ -63,6 +67,8 @@ public class SysLoginService
      */
     public String login(String username, String password, String code, String uuid)
     {
+        // OEM系统验证
+        validateOemSystem(username);
         // 验证码校验
         validateCaptcha(username, code, uuid);
         // 登录前置校验
@@ -162,6 +168,21 @@ public class SysLoginService
         {
             AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("login.blocked")));
             throw new BlackListException();
+        }
+    }
+
+    /**
+     * 验证OEM系统
+     * @param username 用户名
+     */
+    public void validateOemSystem(String username)
+    {
+        // 固定验证"外呼系统"
+        boolean isValid = oemSystemService.validateOemSystem("外呼系统");
+        if (!isValid)
+        {
+            AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, "系统已过期或未开启，请联系管理员"));
+            throw new ServiceException("系统已过期或未开启，请联系管理员");
         }
     }
 

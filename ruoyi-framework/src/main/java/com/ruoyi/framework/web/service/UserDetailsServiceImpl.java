@@ -1,5 +1,6 @@
 package com.ruoyi.framework.web.service;
 
+import java.util.Date;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,9 +55,45 @@ public class UserDetailsServiceImpl implements UserDetailsService
             throw new ServiceException(MessageUtils.message("user.blocked"));
         }
 
+        // 检查账号到期状态
+        checkAccountExpiry(user);
+
         passwordService.validate(user);
 
         return createLoginUser(user);
+    }
+
+    /**
+     * 检查账号到期状态
+     * 
+     * @param user 用户信息
+     */
+    private void checkAccountExpiry(SysUser user)
+    {
+        SysUser companyUser = null;
+        
+        // 如果是公司管理员，检查自己的到期时间
+        if (user.getCompanyUserId() == null)
+        {
+            // 查询该用户是否有角色102（公司管理员）
+            companyUser = user;
+        }
+        else
+        {
+            // 如果有所属公司，查询公司管理员信息
+            companyUser = userService.selectUserById(user.getCompanyUserId());
+        }
+        
+        // 检查公司管理员的到期时间
+        if (companyUser != null && companyUser.getExpiryDate() != null)
+        {
+            Date now = new Date();
+            if (now.after(companyUser.getExpiryDate()))
+            {
+                log.info("登录用户：{} 所属公司账号已到期.", user.getUserName());
+                throw new ServiceException("账号已到期，请联系管理员续费");
+            }
+        }
     }
 
     public UserDetails createLoginUser(SysUser user)

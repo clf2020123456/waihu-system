@@ -267,6 +267,18 @@ public class SysUserController extends BaseController
                 return error("新增用户'" + user.getUserName() + "'失败，所属公司用户不存在或未关联部门");
             }
             
+            // 检查公司管理员的人数限制
+            if (companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
+            {
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(user.getCompanyUserId());
+                List<SysUser> existingUsers = userService.selectUserList(queryUser);
+                if (existingUsers.size() >= companyUser.getMaxUserCount())
+                {
+                    return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
+                }
+            }
+            
             newDept.setParentId(companyUser.getDeptId());
             user.setParentUserId(null); // 部长没有上级
         }
@@ -286,6 +298,19 @@ public class SysUserController extends BaseController
             if (parentUser == null || parentUser.getDeptId() == null)
             {
                 return error("新增用户'" + user.getUserName() + "'失败，上级用户不存在或未关联部门");
+            }
+            
+            // 检查公司管理员的人数限制
+            SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
+            if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
+            {
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(user.getCompanyUserId());
+                List<SysUser> existingUsers = userService.selectUserList(queryUser);
+                if (existingUsers.size() >= companyUser.getMaxUserCount())
+                {
+                    return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
+                }
             }
             
             newDept.setParentId(parentUser.getDeptId());

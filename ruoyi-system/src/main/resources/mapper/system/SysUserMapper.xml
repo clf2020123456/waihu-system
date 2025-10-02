@@ -28,6 +28,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="parentUserId"  column="parent_user_id"  />
         <result property="companyUserName" column="company_user_name" />
         <result property="parentUserName"  column="parent_user_name"  />
+        <result property="maxUserCount"  column="max_user_count"  />
+        <result property="expiryDate"    column="expiry_date"     />
         <association property="dept"     javaType="SysDept"         resultMap="deptResult" />
         <collection  property="roles"    javaType="java.util.List"  resultMap="RoleResult" />
     </resultMap>
@@ -53,7 +55,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	
 	<sql id="selectUserVo">
         select u.user_id, u.dept_id, u.user_name, u.nick_name, u.email, u.avatar, u.phonenumber, u.password, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.remark, 
-        u.company_user_id, u.parent_user_id,
+        u.company_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
         cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
         r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
@@ -67,7 +69,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     
     <select id="selectUserList" parameterType="SysUser" resultMap="SysUserResult">
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, 
-		u.company_user_id, u.parent_user_id,
+		u.company_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
 		cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
 		d.dept_name, d.leader 
 		from sys_user u
@@ -183,6 +185,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="remark != null and remark != ''">remark,</if>
 			<if test="companyUserId != null">company_user_id,</if>
 			<if test="parentUserId != null">parent_user_id,</if>
+			<if test="maxUserCount != null">max_user_count,</if>
+			<if test="expiryDate != null">expiry_date,</if>
 			create_time
 		)values(
 			<if test="userId != null and userId != ''">#{userId},</if>
@@ -200,6 +204,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="remark != null and remark != ''">#{remark},</if>
 			<if test="companyUserId != null">#{companyUserId},</if>
 			<if test="parentUserId != null">#{parentUserId},</if>
+			<if test="maxUserCount != null">#{maxUserCount},</if>
+			<if test="expiryDate != null">#{expiryDate},</if>
 			sysdate()
 		)
 	</insert>
@@ -221,6 +227,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="remark != null">remark = #{remark},</if>
 			<if test="companyUserId != null">company_user_id = #{companyUserId},</if>
 			<if test="parentUserId != null">parent_user_id = #{parentUserId},</if>
+			<if test="maxUserCount != null">max_user_count = #{maxUserCount},</if>
+			<if test="expiryDate != null">expiry_date = #{expiryDate},</if>
 			update_time = sysdate()
 		</set>
 		where user_id = #{userId}

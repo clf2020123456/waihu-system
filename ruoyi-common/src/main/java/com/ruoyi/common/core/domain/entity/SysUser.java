@@ -104,6 +104,12 @@ public class SysUser extends BaseEntity
     /** 上级用户名称 */
     private String parentUserName;
 
+    /** 最大用户数（仅公司管理员角色有效） */
+    private Integer maxUserCount;
+
+    /** 到期时间（仅公司管理员角色有效） */
+    private Date expiryDate;
+
     public SysUser()
     {
 
@@ -360,6 +366,26 @@ public class SysUser extends BaseEntity
     public void setParentUserName(String parentUserName)
     {
         this.parentUserName = parentUserName;
+    }
+
+    public Integer getMaxUserCount()
+    {
+        return maxUserCount;
+    }
+
+    public void setMaxUserCount(Integer maxUserCount)
+    {
+        this.maxUserCount = maxUserCount;
+    }
+
+    public Date getExpiryDate()
+    {
+        return expiryDate;
+    }
+
+    public void setExpiryDate(Date expiryDate)
+    {
+        this.expiryDate = expiryDate;
     }
 
     @Override

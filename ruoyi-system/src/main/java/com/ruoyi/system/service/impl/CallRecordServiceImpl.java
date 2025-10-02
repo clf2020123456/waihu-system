@@ -1,11 +1,13 @@
 package com.ruoyi.system.service.impl;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.common.utils.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.CallRecordMapper;
 import com.ruoyi.system.domain.CallRecord;
+import com.ruoyi.system.domain.vo.CallStatisticsVO;
 import com.ruoyi.system.service.ICallRecordService;
 
 /**
@@ -92,5 +94,17 @@ public class CallRecordServiceImpl implements ICallRecordService
     public int deleteCallRecordById(Long id)
     {
         return callRecordMapper.deleteCallRecordById(id);
+    }
+
+    /**
+     * 查询通话统计数据
+     * 
+     * @param params 查询参数
+     * @return 统计数据
+     */
+    @Override
+    public CallStatisticsVO selectCallStatistics(Map<String, Object> params)
+    {
+        return callRecordMapper.selectCallStatistics(params);
     }
 }

@@ -1,7 +1,9 @@
 package com.ruoyi.system.service;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.system.domain.CallRecord;
+import com.ruoyi.system.domain.vo.CallStatisticsVO;
 
 /**
  * 通话记录Service接口
@@ -58,4 +60,12 @@ public interface ICallRecordService
      * @return 结果
      */
     public int deleteCallRecordById(Long id);
+
+    /**
+     * 查询通话统计数据
+     * 
+     * @param params 查询参数
+     * @return 统计数据
+     */
+    public CallStatisticsVO selectCallStatistics(Map<String, Object> params);
 }

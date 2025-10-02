@@ -113,4 +113,51 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <!-- 通话统计结果映射 -->
+    <resultMap type="com.ruoyi.system.domain.vo.CallStatisticsVO" id="CallStatisticsResult">
+        <result property="totalCallDuration"    column="total_call_duration"    />
+        <result property="uniquePhoneCount"    column="unique_phone_count"    />
+        <result property="answeredCount"    column="answered_count"    />
+        <result property="rejectedCount"    column="rejected_count"    />
+        <result property="emptyNumberCount"    column="empty_number_count"    />
+        <result property="notDialedCount"    column="not_dialed_count"    />
+        <result property="totalRecords"    column="total_records"    />
+        <result property="totalConsumption"    column="total_consumption"    />
+        <result property="avgCallDuration"    column="avg_call_duration"    />
+    </resultMap>
+
+    <!-- 查询通话统计数据 -->
+    <select id="selectCallStatistics" parameterType="map" resultMap="CallStatisticsResult">
+        SELECT
+            IFNULL(SUM(cr.call_duration), 0) as total_call_duration,
+            COUNT(DISTINCT cr.phone) as unique_phone_count,
+            SUM(CASE WHEN cr.tags LIKE '%已接通%' OR cr.tags LIKE '%接通%' THEN 1 ELSE 0 END) as answered_count,
+            SUM(CASE WHEN cr.tags LIKE '%拒接%' OR cr.tags LIKE '%挂断%' THEN 1 ELSE 0 END) as rejected_count,
+            SUM(CASE WHEN cr.tags LIKE '%空号%' THEN 1 ELSE 0 END) as empty_number_count,
+            SUM(CASE WHEN cr.tags LIKE '%未拨号%' THEN 1 ELSE 0 END) as not_dialed_count,
+            COUNT(*) as total_records,
+            IFNULL(SUM(cr.consumption_amount), 0) as total_consumption,
+            IFNULL(AVG(cr.call_duration), 0) as avg_call_duration
+        FROM call_record cr
+        LEFT JOIN task_customer_relation tcr ON cr.relation_id = tcr.id
+        LEFT JOIN customer c ON tcr.customer_id = c.id
+        <where>
+            <if test="userId != null">
+                AND (c.user_id = #{userId} OR c.group_user_id = #{userId})
+            </if>
+            <if test="startTime != null and startTime != ''">
+                AND cr.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND cr.create_time &lt;= #{endTime}
+            </if>
+            <if test="taskId != null">
+                AND cr.task_id = #{taskId}
+            </if>
+            <if test="batchNo != null and batchNo != ''">
+                AND cr.batch_no = #{batchNo}
+            </if>
+        </where>
+    </select>
 </mapper>

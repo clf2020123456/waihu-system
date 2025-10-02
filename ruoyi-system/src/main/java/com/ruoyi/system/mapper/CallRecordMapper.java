@@ -1,7 +1,9 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.system.domain.CallRecord;
+import com.ruoyi.system.domain.vo.CallStatisticsVO;
 
 /**
  * 通话记录Mapper接口
@@ -58,4 +60,12 @@ public interface CallRecordMapper
      * @return 结果
      */
     public int deleteCallRecordByIds(Long[] ids);
+
+    /**
+     * 查询通话统计数据
+     * 
+     * @param params 查询参数（userId, startTime, endTime等）
+     * @return 统计数据
+     */
+    public CallStatisticsVO selectCallStatistics(Map<String, Object> params);
 }

@@ -92,6 +92,18 @@ public class SysUser extends BaseEntity
     /** 角色ID */
     private Long roleId;
 
+    /** 所属公司用户ID（公司管理员用户ID，roleId=102） */
+    private Long companyUserId;
+
+    /** 上级用户ID（部长用户ID，roleId=101） */
+    private Long parentUserId;
+
+    /** 所属公司用户名称 */
+    private String companyUserName;
+
+    /** 上级用户名称 */
+    private String parentUserName;
+
     public SysUser()
     {
 
@@ -308,6 +320,46 @@ public class SysUser extends BaseEntity
     public void setRoleId(Long roleId)
     {
         this.roleId = roleId;
+    }
+
+    public Long getCompanyUserId()
+    {
+        return companyUserId;
+    }
+
+    public void setCompanyUserId(Long companyUserId)
+    {
+        this.companyUserId = companyUserId;
+    }
+
+    public Long getParentUserId()
+    {
+        return parentUserId;
+    }
+
+    public void setParentUserId(Long parentUserId)
+    {
+        this.parentUserId = parentUserId;
+    }
+
+    public String getCompanyUserName()
+    {
+        return companyUserName;
+    }
+
+    public void setCompanyUserName(String companyUserName)
+    {
+        this.companyUserName = companyUserName;
+    }
+
+    public String getParentUserName()
+    {
+        return parentUserName;
+    }
+
+    public void setParentUserName(String parentUserName)
+    {
+        this.parentUserName = parentUserName;
     }
 
     @Override

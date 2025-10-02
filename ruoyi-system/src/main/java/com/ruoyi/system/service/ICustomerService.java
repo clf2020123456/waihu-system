@@ -58,4 +58,21 @@ public interface ICustomerService
      * @return 结果
      */
     public int deleteCustomerById(Long id);
+
+    /**
+     * 根据当前用户应用数据权限
+     * 
+     * @param customer 客户查询对象
+     * @param currentUserId 当前用户ID
+     * @return 应用权限后的客户查询对象
+     */
+    public Customer applyDataPermission(Customer customer, Long currentUserId);
+
+    /**
+     * 获取当前用户所属的集团用户ID（公司管理员ID）
+     * 
+     * @param currentUserId 当前用户ID
+     * @return 集团用户ID
+     */
+    public Long getGroupUserIdForCurrentUser(Long currentUserId);
 }

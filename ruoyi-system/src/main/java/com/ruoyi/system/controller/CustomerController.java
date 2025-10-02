@@ -60,21 +60,6 @@ public class CustomerController extends BaseController
                              @RequestParam(required = false) String isAsc,
                              HttpServletRequest request)
     {
-        // 添加调试日志 - 打印所有接收到的参数
-        System.out.println("=== 客户查询参数调试 ===");
-        System.out.println("pageNum: " + pageNum);
-        System.out.println("pageSize: " + pageSize);
-        System.out.println("customerName: " + customerName);
-        System.out.println("phone: " + phone);
-        System.out.println("batchNo: " + batchNo);
-        System.out.println("tags: " + tags);
-        System.out.println("smsStatus: " + smsStatus);
-        System.out.println("consumptionAmount: " + consumptionAmount);
-        System.out.println("userId: " + userId);
-        System.out.println("groupUserId: " + groupUserId);
-        System.out.println("orderByColumn: " + orderByColumn);
-        System.out.println("isAsc: " + isAsc);
-        
         // 创建Customer对象并设置查询条件
         Customer customer = new Customer();
         if (StringUtils.isNotEmpty(customerName)) {
@@ -91,17 +76,20 @@ public class CustomerController extends BaseController
         }
         customer.setConsumptionAmount(consumptionAmount);
 
-        if (userId != null) {
-            customer.setUserId(userId);
-        }
-        if (groupUserId != null) {
-            customer.setGroupUserId(groupUserId);
-        }
         // 处理tags参数，直接设置为单个标签值
         if (StringUtils.isNotEmpty(tags)) {
             customer.setTags(tags);
-            System.out.println("设置tags参数: " + tags);
         }
+
+        // 数据权限控制：根据当前登录用户的角色过滤客户数据
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        
+        if (!isAdmin) {
+            // 非超级管理员需要根据角色过滤数据
+            customer = customerService.applyDataPermission(customer, currentUserId);
+        }
+        // 超级管理员可以看到所有客户，不需要额外设置
 
         startPage();
         List<Customer> list = customerService.selectCustomerList(customer);
@@ -191,6 +179,14 @@ public class CustomerController extends BaseController
                     }
                     else
                     {
+                        // 设置所属用户为当前登录用户
+                        Long currentUserId = SecurityUtils.getUserId();
+                        customer.setUserId(currentUserId);
+                        
+                        // 设置所属集团用户（公司管理员）
+                        Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
+                        customer.setGroupUserId(groupUserId);
+                        
                         // 不存在相同姓名和批次号的客户，或者存在但标签不等于"未拨号"，新增客户
                         customerService.insertCustomer(customer);
                         successNum++;
@@ -224,7 +220,14 @@ public class CustomerController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody Customer customer)
     {
-        customer.setUserId(SecurityUtils.getUserId());
+        // 设置所属用户为当前登录用户
+        Long currentUserId = SecurityUtils.getUserId();
+        customer.setUserId(currentUserId);
+        
+        // 设置所属集团用户（公司管理员）
+        Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
+        customer.setGroupUserId(groupUserId);
+        
         return toAjax(customerService.insertCustomer(customer));
     }
 

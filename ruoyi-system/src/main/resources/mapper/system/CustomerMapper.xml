@@ -41,6 +41,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="consumptionAmount != null  and consumptionAmount != ''"> and consumption_amount like concat('%', #{consumptionAmount}, '%')</if>
             <if test="userId != null "> and user_id = #{userId}</if>
             <if test="groupUserId != null "> and group_user_id = #{groupUserId}</if>
+            <!-- 支持按用户ID列表查询（用于部长查看自己和下属的客户） -->
+            <if test="params.userIds != null and params.userIds.size() > 0">
+                and user_id in
+                <foreach collection="params.userIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+            </if>
         </where>
     </select>
     

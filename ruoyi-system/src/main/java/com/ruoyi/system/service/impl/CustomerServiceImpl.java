@@ -1,10 +1,14 @@
 package com.ruoyi.system.service.impl;
 
+import java.util.ArrayList;
 import java.util.List;
+import com.ruoyi.common.core.domain.entity.SysRole;
+import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.utils.DateUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.CustomerMapper;
+import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.domain.Customer;
 import com.ruoyi.system.service.ICustomerService;
 
@@ -19,6 +23,9 @@ public class CustomerServiceImpl implements ICustomerService
 {
     @Autowired
     private CustomerMapper customerMapper;
+
+    @Autowired
+    private SysUserMapper userMapper;
 
     /**
      * 查询客户
@@ -93,5 +100,100 @@ public class CustomerServiceImpl implements ICustomerService
     public int deleteCustomerById(Long id)
     {
         return customerMapper.deleteCustomerById(id);
+    }
+
+    /**
+     * 根据当前用户应用数据权限
+     * 
+     * @param customer 客户查询对象
+     * @param currentUserId 当前用户ID
+     * @return 应用权限后的客户查询对象
+     */
+    @Override
+    public Customer applyDataPermission(Customer customer, Long currentUserId)
+    {
+        // 获取当前用户信息
+        SysUser currentUser = userMapper.selectUserById(currentUserId);
+        if (currentUser == null) {
+            return customer;
+        }
+
+        // 获取用户角色
+        List<SysRole> roles = currentUser.getRoles();
+        if (roles == null || roles.isEmpty()) {
+            // 没有角色，只能看到自己的客户
+            customer.setUserId(currentUserId);
+            return customer;
+        }
+
+        // 判断用户角色
+        boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
+        boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
+        boolean isSalesman = roles.stream().anyMatch(role -> role.getRoleId() == 2L);
+
+        if (isCompanyManager) {
+            // 公司管理员：查看所属公司下的所有客户（groupUserId = 当前用户ID）
+            customer.setGroupUserId(currentUserId);
+        } 
+        else if (isMinister) {
+            // 部长：查看自己部门及下属业务员的所有客户
+            // 需要查询自己和所有parentUserId = 当前用户ID的业务员
+            List<Long> userIds = new ArrayList<>();
+            userIds.add(currentUserId); // 加入自己
+            
+            // 查询所有下属业务员（parentUserId = 当前用户ID）
+            SysUser queryUser = new SysUser();
+            queryUser.setParentUserId(currentUserId);
+            List<SysUser> subordinates = userMapper.selectUserList(queryUser);
+            for (SysUser subordinate : subordinates) {
+                userIds.add(subordinate.getUserId());
+            }
+            
+            // 使用客户的params来传递用户ID列表
+            customer.getParams().put("userIds", userIds);
+        } 
+        else if (isSalesman) {
+            // 业务员：只能查看自己的客户（userId = 当前用户ID）
+            customer.setUserId(currentUserId);
+        }
+        else {
+            // 其他角色，只能看到自己的客户
+            customer.setUserId(currentUserId);
+        }
+
+        return customer;
+    }
+
+    /**
+     * 获取当前用户所属的集团用户ID（公司管理员ID）
+     * 
+     * @param currentUserId 当前用户ID
+     * @return 集团用户ID
+     */
+    @Override
+    public Long getGroupUserIdForCurrentUser(Long currentUserId)
+    {
+        // 获取当前用户信息
+        SysUser currentUser = userMapper.selectUserById(currentUserId);
+        if (currentUser == null) {
+            return null;
+        }
+
+        // 获取用户角色
+        List<SysRole> roles = currentUser.getRoles();
+        if (roles == null || roles.isEmpty()) {
+            return null;
+        }
+
+        // 判断用户角色
+        boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
+
+        if (isCompanyManager) {
+            // 如果当前用户是公司管理员，返回自己的ID
+            return currentUserId;
+        } else {
+            // 如果是部长或业务员，返回其所属的公司管理员ID
+            return currentUser.getCompanyUserId();
+        }
     }
 }

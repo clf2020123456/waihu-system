@@ -1,0 +1,129 @@
+package com.ruoyi.system.domain.vo;
+
+import java.math.BigDecimal;
+
+/**
+ * 通话统计数据VO
+ * 
+ * @author ruoyi
+ */
+public class CallStatisticsVO
+{
+    /** 总通话时长（秒） */
+    private Long totalCallDuration;
+
+    /** 通话号码数（去重） */
+    private Long uniquePhoneCount;
+
+    /** 接听数 */
+    private Long answeredCount;
+
+    /** 拒接数 */
+    private Long rejectedCount;
+
+    /** 空号数 */
+    private Long emptyNumberCount;
+
+    /** 未拨号数 */
+    private Long notDialedCount;
+
+    /** 总记录数 */
+    private Long totalRecords;
+
+    /** 总消费金额 */
+    private BigDecimal totalConsumption;
+
+    /** 平均通话时长（秒） */
+    private Long avgCallDuration;
+
+    public Long getTotalCallDuration()
+    {
+        return totalCallDuration;
+    }
+
+    public void setTotalCallDuration(Long totalCallDuration)
+    {
+        this.totalCallDuration = totalCallDuration;
+    }
+
+    public Long getUniquePhoneCount()
+    {
+        return uniquePhoneCount;
+    }
+
+    public void setUniquePhoneCount(Long uniquePhoneCount)
+    {
+        this.uniquePhoneCount = uniquePhoneCount;
+    }
+
+    public Long getAnsweredCount()
+    {
+        return answeredCount;
+    }
+
+    public void setAnsweredCount(Long answeredCount)
+    {
+        this.answeredCount = answeredCount;
+    }
+
+    public Long getRejectedCount()
+    {
+        return rejectedCount;
+    }
+
+    public void setRejectedCount(Long rejectedCount)
+    {
+        this.rejectedCount = rejectedCount;
+    }
+
+    public Long getEmptyNumberCount()
+    {
+        return emptyNumberCount;
+    }
+
+    public void setEmptyNumberCount(Long emptyNumberCount)
+    {
+        this.emptyNumberCount = emptyNumberCount;
+    }
+
+    public Long getNotDialedCount()
+    {
+        return notDialedCount;
+    }
+
+    public void setNotDialedCount(Long notDialedCount)
+    {
+        this.notDialedCount = notDialedCount;
+    }
+
+    public Long getTotalRecords()
+    {
+        return totalRecords;
+    }
+
+    public void setTotalRecords(Long totalRecords)
+    {
+        this.totalRecords = totalRecords;
+    }
+
+    public BigDecimal getTotalConsumption()
+    {
+        return totalConsumption;
+    }
+
+    public void setTotalConsumption(BigDecimal totalConsumption)
+    {
+        this.totalConsumption = totalConsumption;
+    }
+
+    public Long getAvgCallDuration()
+    {
+        return avgCallDuration;
+    }
+
+    public void setAvgCallDuration(Long avgCallDuration)
+    {
+        this.avgCallDuration = avgCallDuration;
+    }
+}
+

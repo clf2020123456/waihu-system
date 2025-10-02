@@ -24,6 +24,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"      column="update_by"       />
         <result property="updateTime"    column="update_time"     />
         <result property="remark"        column="remark"          />
+        <result property="companyUserId" column="company_user_id" />
+        <result property="parentUserId"  column="parent_user_id"  />
+        <result property="companyUserName" column="company_user_name" />
+        <result property="parentUserName"  column="parent_user_name"  />
         <association property="dept"     javaType="SysDept"         resultMap="deptResult" />
         <collection  property="roles"    javaType="java.util.List"  resultMap="RoleResult" />
     </resultMap>
@@ -49,17 +53,27 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	
 	<sql id="selectUserVo">
         select u.user_id, u.dept_id, u.user_name, u.nick_name, u.email, u.avatar, u.phonenumber, u.password, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.remark, 
+        u.company_user_id, u.parent_user_id,
+        cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
         r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
         from sys_user u
 		    left join sys_dept d on u.dept_id = d.dept_id
 		    left join sys_user_role ur on u.user_id = ur.user_id
 		    left join sys_role r on r.role_id = ur.role_id
+		    left join sys_user cu on u.company_user_id = cu.user_id
+		    left join sys_user pu on u.parent_user_id = pu.user_id
     </sql>
     
     <select id="selectUserList" parameterType="SysUser" resultMap="SysUserResult">
-		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
+		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, 
+		u.company_user_id, u.parent_user_id,
+		cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
+		d.dept_name, d.leader 
+		from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
+		left join sys_user cu on u.company_user_id = cu.user_id
+		left join sys_user pu on u.parent_user_id = pu.user_id
 		where u.del_flag = '0'
 		<if test="userId != null and userId != 0">
 			AND u.user_id = #{userId}
@@ -81,6 +95,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="deptId != null and deptId != 0">
 			AND (u.dept_id = #{deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{deptId}, ancestors) ))
+		</if>
+		<if test="roleId != null and roleId != 0">
+			AND EXISTS (SELECT 1 FROM sys_user_role ur WHERE ur.user_id = u.user_id AND ur.role_id = #{roleId})
+		</if>
+		<if test="companyUserId != null and companyUserId != 0">
+			AND u.company_user_id = #{companyUserId}
+		</if>
+		<if test="parentUserId != null and parentUserId != 0">
+			AND u.parent_user_id = #{parentUserId}
 		</if>
 		<!-- 数据范围过滤 -->
 		${params.dataScope}
@@ -155,26 +178,30 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="sex != null and sex != ''">sex,</if>
  			<if test="password != null and password != ''">password,</if>
  			<if test="status != null and status != ''">status,</if>
- 			<if test="pwdUpdateDate != null">pwd_update_date,</if>
- 			<if test="createBy != null and createBy != ''">create_by,</if>
- 			<if test="remark != null and remark != ''">remark,</if>
- 			create_time
- 		)values(
- 			<if test="userId != null and userId != ''">#{userId},</if>
- 			<if test="deptId != null and deptId != ''">#{deptId},</if>
- 			<if test="userName != null and userName != ''">#{userName},</if>
- 			<if test="nickName != null and nickName != ''">#{nickName},</if>
- 			<if test="email != null and email != ''">#{email},</if>
- 			<if test="avatar != null and avatar != ''">#{avatar},</if>
- 			<if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
- 			<if test="sex != null and sex != ''">#{sex},</if>
- 			<if test="password != null and password != ''">#{password},</if>
- 			<if test="status != null and status != ''">#{status},</if>
- 			<if test="pwdUpdateDate != null">#{pwdUpdateDate},</if>
- 			<if test="createBy != null and createBy != ''">#{createBy},</if>
- 			<if test="remark != null and remark != ''">#{remark},</if>
- 			sysdate()
- 		)
+			<if test="pwdUpdateDate != null">pwd_update_date,</if>
+			<if test="createBy != null and createBy != ''">create_by,</if>
+			<if test="remark != null and remark != ''">remark,</if>
+			<if test="companyUserId != null">company_user_id,</if>
+			<if test="parentUserId != null">parent_user_id,</if>
+			create_time
+		)values(
+			<if test="userId != null and userId != ''">#{userId},</if>
+			<if test="deptId != null and deptId != ''">#{deptId},</if>
+			<if test="userName != null and userName != ''">#{userName},</if>
+			<if test="nickName != null and nickName != ''">#{nickName},</if>
+			<if test="email != null and email != ''">#{email},</if>
+			<if test="avatar != null and avatar != ''">#{avatar},</if>
+			<if test="phonenumber != null and phonenumber != ''">#{phonenumber},</if>
+			<if test="sex != null and sex != ''">#{sex},</if>
+			<if test="password != null and password != ''">#{password},</if>
+			<if test="status != null and status != ''">#{status},</if>
+			<if test="pwdUpdateDate != null">#{pwdUpdateDate},</if>
+			<if test="createBy != null and createBy != ''">#{createBy},</if>
+			<if test="remark != null and remark != ''">#{remark},</if>
+			<if test="companyUserId != null">#{companyUserId},</if>
+			<if test="parentUserId != null">#{parentUserId},</if>
+			sysdate()
+		)
 	</insert>
 	
 	<update id="updateUser" parameterType="SysUser">
@@ -188,13 +215,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  			<if test="avatar != null and avatar != ''">avatar = #{avatar},</if>
  			<if test="password != null and password != ''">password = #{password},</if>
  			<if test="status != null and status != ''">status = #{status},</if>
- 			<if test="loginIp != null and loginIp != ''">login_ip = #{loginIp},</if>
- 			<if test="loginDate != null">login_date = #{loginDate},</if>
- 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
- 			<if test="remark != null">remark = #{remark},</if>
- 			update_time = sysdate()
- 		</set>
- 		where user_id = #{userId}
+			<if test="loginIp != null and loginIp != ''">login_ip = #{loginIp},</if>
+			<if test="loginDate != null">login_date = #{loginDate},</if>
+			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+			<if test="remark != null">remark = #{remark},</if>
+			<if test="companyUserId != null">company_user_id = #{companyUserId},</if>
+			<if test="parentUserId != null">parent_user_id = #{parentUserId},</if>
+			update_time = sysdate()
+		</set>
+		where user_id = #{userId}
 	</update>
 	
 	<update id="updateUserStatus" parameterType="SysUser">

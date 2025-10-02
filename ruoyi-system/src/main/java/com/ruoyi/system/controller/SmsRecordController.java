@@ -1,6 +1,9 @@
 package com.ruoyi.system.controller;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
@@ -18,6 +22,7 @@ import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.SmsRecord;
+import com.ruoyi.system.domain.vo.SmsStatisticsVO;
 import com.ruoyi.system.service.ISmsRecordService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.page.TableDataInfo;
@@ -111,5 +116,50 @@ public class SmsRecordController extends BaseController
     public AjaxResult remove(@PathVariable Long[] ids)
     {
         return toAjax(smsRecordService.deleteSmsRecordByIds(ids));
+    }
+
+    /**
+     * 获取短信统计数据
+     */
+    @GetMapping("/statistics")
+    public AjaxResult getStatistics(
+            @RequestParam(required = false) Long companyUserId,
+            @RequestParam(required = false) Long ministerUserId,
+            @RequestParam(required = false) Long salesmanUserId,
+            @RequestParam(required = false) String startTime,
+            @RequestParam(required = false) String endTime,
+            @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) String batchNo)
+    {
+        Map<String, Object> params = new HashMap<>();
+        params.put("startTime", startTime);
+        params.put("endTime", endTime);
+        params.put("taskId", taskId);
+        params.put("batchNo", batchNo);
+        
+        // 数据权限控制：根据当前登录用户的角色过滤统计数据
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        
+        if (!isAdmin) {
+            // 非超级管理员需要根据角色过滤数据
+            params = smsRecordService.applyStatisticsDataPermission(params, currentUserId, companyUserId, ministerUserId, salesmanUserId);
+        } else {
+            // 超级管理员可以根据筛选条件查看数据
+            if (companyUserId != null) {
+                params.put("dataPermissionGroupUserId", companyUserId);
+            } else if (ministerUserId != null) {
+                // 查询部长和其下属业务员
+                params = smsRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
+            } else if (salesmanUserId != null) {
+                // 查询指定业务员
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(salesmanUserId);
+                params.put("dataPermissionUserIds", userIds);
+            }
+        }
+        
+        SmsStatisticsVO statistics = smsRecordService.selectSmsStatistics(params);
+        return success(statistics);
     }
 }

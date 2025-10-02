@@ -77,4 +77,25 @@ public interface ICallRecordService
      * @return 应用权限后的通话记录查询对象
      */
     public CallRecord applyDataPermission(CallRecord callRecord, Long currentUserId);
+
+    /**
+     * 应用统计数据权限
+     * 
+     * @param params 统计查询参数
+     * @param currentUserId 当前用户ID
+     * @param companyUserId 筛选的公司管理员ID
+     * @param ministerUserId 筛选的部长ID
+     * @param salesmanUserId 筛选的业务员ID
+     * @return 应用权限后的参数
+     */
+    public Map<String, Object> applyStatisticsDataPermission(Map<String, Object> params, Long currentUserId, Long companyUserId, Long ministerUserId, Long salesmanUserId);
+
+    /**
+     * 获取部长和下属业务员的ID列表
+     * 
+     * @param params 参数Map
+     * @param ministerUserId 部长用户ID
+     * @return 包含用户ID列表的参数Map
+     */
+    public Map<String, Object> getMinisterAndSubordinatesIds(Map<String, Object> params, Long ministerUserId);
 }

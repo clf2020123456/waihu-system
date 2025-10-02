@@ -1,7 +1,9 @@
 package com.ruoyi.system.service;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.system.domain.SmsRecord;
+import com.ruoyi.system.domain.vo.SmsStatisticsVO;
 
 /**
  * 短信记录Service接口
@@ -67,4 +69,33 @@ public interface ISmsRecordService
      * @return 应用权限后的短信记录查询对象
      */
     public SmsRecord applyDataPermission(SmsRecord smsRecord, Long currentUserId);
+
+    /**
+     * 查询短信统计数据
+     * 
+     * @param params 查询参数
+     * @return 统计数据
+     */
+    public SmsStatisticsVO selectSmsStatistics(Map<String, Object> params);
+
+    /**
+     * 应用统计数据权限
+     * 
+     * @param params 统计查询参数
+     * @param currentUserId 当前用户ID
+     * @param companyUserId 筛选的公司管理员ID
+     * @param ministerUserId 筛选的部长ID
+     * @param salesmanUserId 筛选的业务员ID
+     * @return 应用权限后的参数
+     */
+    public Map<String, Object> applyStatisticsDataPermission(Map<String, Object> params, Long currentUserId, Long companyUserId, Long ministerUserId, Long salesmanUserId);
+
+    /**
+     * 获取部长和下属业务员的ID列表
+     * 
+     * @param params 参数Map
+     * @param ministerUserId 部长用户ID
+     * @return 包含用户ID列表的参数Map
+     */
+    public Map<String, Object> getMinisterAndSubordinatesIds(Map<String, Object> params, Long ministerUserId);
 }

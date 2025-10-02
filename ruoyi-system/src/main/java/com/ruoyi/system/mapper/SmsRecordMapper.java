@@ -1,7 +1,9 @@
 package com.ruoyi.system.mapper;
 
 import java.util.List;
+import java.util.Map;
 import com.ruoyi.system.domain.SmsRecord;
+import com.ruoyi.system.domain.vo.SmsStatisticsVO;
 
 /**
  * 短信记录Mapper接口
@@ -58,4 +60,12 @@ public interface SmsRecordMapper
      * @return 结果
      */
     public int deleteSmsRecordByIds(Long[] ids);
+
+    /**
+     * 查询短信统计数据
+     * 
+     * @param params 查询参数
+     * @return 统计数据
+     */
+    public SmsStatisticsVO selectSmsStatistics(Map<String, Object> params);
 }

@@ -1,5 +1,6 @@
 package com.ruoyi.system.controller;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -122,18 +123,42 @@ public class CallRecordController extends BaseController
      */
     @GetMapping("/statistics")
     public AjaxResult getStatistics(
-            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Long companyUserId,
+            @RequestParam(required = false) Long ministerUserId,
+            @RequestParam(required = false) Long salesmanUserId,
             @RequestParam(required = false) String startTime,
             @RequestParam(required = false) String endTime,
             @RequestParam(required = false) Long taskId,
             @RequestParam(required = false) String batchNo)
     {
         Map<String, Object> params = new HashMap<>();
-        params.put("userId", userId);
         params.put("startTime", startTime);
         params.put("endTime", endTime);
         params.put("taskId", taskId);
         params.put("batchNo", batchNo);
+        
+        // 数据权限控制：根据当前登录用户的角色过滤统计数据
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        
+        if (!isAdmin) {
+            // 非超级管理员需要根据角色过滤数据
+            params = callRecordService.applyStatisticsDataPermission(params, currentUserId, companyUserId, ministerUserId, salesmanUserId);
+        } else {
+            // 超级管理员可以根据筛选条件查看数据
+            if (companyUserId != null) {
+                params.put("dataPermissionGroupUserId", companyUserId);
+            } else if (ministerUserId != null) {
+                // 查询部长和其下属业务员
+                params = callRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
+            } else if (salesmanUserId != null) {
+                // 查询指定业务员
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(salesmanUserId);
+                params.put("dataPermissionUserIds", userIds);
+            }
+        }
+        
         CallStatisticsVO statistics = callRecordService.selectCallStatistics(params);
         return success(statistics);
     }

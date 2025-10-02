@@ -137,6 +137,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="rejectedCount"    column="rejected_count"    />
         <result property="emptyNumberCount"    column="empty_number_count"    />
         <result property="notDialedCount"    column="not_dialed_count"    />
+        <result property="dialedCount"    column="dialed_count"    />
+        <result property="unansweredCount"    column="unanswered_count"    />
+        <result property="suspendedCount"    column="suspended_count"    />
         <result property="totalRecords"    column="total_records"    />
         <result property="totalConsumption"    column="total_consumption"    />
         <result property="avgCallDuration"    column="avg_call_duration"    />
@@ -147,10 +150,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         SELECT
             IFNULL(SUM(cr.call_duration), 0) as total_call_duration,
             COUNT(DISTINCT cr.phone) as unique_phone_count,
-            SUM(CASE WHEN cr.tags LIKE '%已接通%' OR cr.tags LIKE '%接通%' THEN 1 ELSE 0 END) as answered_count,
+            SUM(CASE WHEN cr.tags LIKE '%已接听%' OR cr.tags LIKE '%已接通%' OR cr.tags LIKE '%接通%' THEN 1 ELSE 0 END) as answered_count,
             SUM(CASE WHEN cr.tags LIKE '%拒接%' OR cr.tags LIKE '%挂断%' THEN 1 ELSE 0 END) as rejected_count,
             SUM(CASE WHEN cr.tags LIKE '%空号%' THEN 1 ELSE 0 END) as empty_number_count,
             SUM(CASE WHEN cr.tags LIKE '%未拨号%' THEN 1 ELSE 0 END) as not_dialed_count,
+            SUM(CASE WHEN cr.tags LIKE '%已拨号%' THEN 1 ELSE 0 END) as dialed_count,
+            SUM(CASE WHEN cr.tags LIKE '%未接听%' THEN 1 ELSE 0 END) as unanswered_count,
+            SUM(CASE WHEN cr.tags LIKE '%停机%' THEN 1 ELSE 0 END) as suspended_count,
             COUNT(*) as total_records,
             IFNULL(SUM(cr.consumption_amount), 0) as total_consumption,
             IFNULL(AVG(cr.call_duration), 0) as avg_call_duration
@@ -172,6 +178,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="batchNo != null and batchNo != ''">
                 AND cr.batch_no = #{batchNo}
+            </if>
+            
+            <!-- 数据权限过滤：按用户ID列表（业务员、部长） -->
+            <if test="dataPermissionUserIds != null and dataPermissionUserIds.size() > 0">
+                AND c.user_id in
+                <foreach collection="dataPermissionUserIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+            </if>
+            
+            <!-- 数据权限过滤：按集团用户ID（公司管理员） -->
+            <if test="dataPermissionGroupUserId != null">
+                AND c.group_user_id = #{dataPermissionGroupUserId}
             </if>
         </where>
     </select>

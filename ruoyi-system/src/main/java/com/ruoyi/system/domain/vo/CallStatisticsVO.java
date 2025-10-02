@@ -27,6 +27,15 @@ public class CallStatisticsVO
     /** 未拨号数 */
     private Long notDialedCount;
 
+    /** 已拨号数 */
+    private Long dialedCount;
+
+    /** 未接听数 */
+    private Long unansweredCount;
+
+    /** 停机数 */
+    private Long suspendedCount;
+
     /** 总记录数 */
     private Long totalRecords;
 
@@ -94,6 +103,36 @@ public class CallStatisticsVO
     public void setNotDialedCount(Long notDialedCount)
     {
         this.notDialedCount = notDialedCount;
+    }
+
+    public Long getDialedCount()
+    {
+        return dialedCount;
+    }
+
+    public void setDialedCount(Long dialedCount)
+    {
+        this.dialedCount = dialedCount;
+    }
+
+    public Long getUnansweredCount()
+    {
+        return unansweredCount;
+    }
+
+    public void setUnansweredCount(Long unansweredCount)
+    {
+        this.unansweredCount = unansweredCount;
+    }
+
+    public Long getSuspendedCount()
+    {
+        return suspendedCount;
+    }
+
+    public void setSuspendedCount(Long suspendedCount)
+    {
+        this.suspendedCount = suspendedCount;
     }
 
     public Long getTotalRecords()

@@ -727,17 +727,81 @@ import smsRecordApi from '@/api/smsRecord.js';
 					}
 				},
 				
-				// 保存通话记录
-				async saveCallRecord(callRecord) {
-					try {
-						// 调用API保存通话记录
-						console.log('保存通话记录', callRecord.consumptionAmount);
-						await callRecordApi.createCallRecord(callRecord);
-						console.log('通话记录保存成功');
-					} catch (error) {
-						console.error('保存通话记录失败:', error);
+			// 保存通话记录
+			async saveCallRecord(callRecord) {
+				try {
+					// 如果有录音文件，先上传
+					if (callRecord.callRecordingUrl) {
+						console.log('准备上传录音文件:', callRecord.callRecordingUrl);
+						const uploadedUrl = await this.uploadRecording(callRecord.callRecordingUrl);
+						if (uploadedUrl) {
+							callRecord.callRecordingUrl = uploadedUrl;
+							console.log('录音上传成功，URL:', uploadedUrl);
+						} else {
+							console.warn('录音上传失败，将保存本地路径');
+						}
 					}
-				},
+					
+					// 调用API保存通话记录
+					console.log('保存通话记录', callRecord.consumptionAmount);
+					await callRecordApi.createCallRecord(callRecord);
+					console.log('通话记录保存成功');
+				} catch (error) {
+					console.error('保存通话记录失败:', error);
+				}
+			},
+			
+			// 上传录音文件
+			async uploadRecording(tempFilePath) {
+				try {
+					// 获取BASE_URL配置
+					const BASE_URL = 'http://192.168.0.101:8080';
+					
+					return new Promise((resolve, reject) => {
+						uni.uploadFile({
+							url: BASE_URL + '/common/uploads',
+							filePath: tempFilePath,
+							name: 'files',
+							header: {
+								'Authorization': 'Bearer ' + uni.getStorageSync('token')
+							},
+							success: (uploadFileRes) => {
+								console.log('上传响应:', uploadFileRes);
+								if (uploadFileRes.statusCode === 200) {
+									const result = JSON.parse(uploadFileRes.data);
+									if (result.code === 200) {
+										// 从返回的 urls 中获取第一个 URL（urls在根级别）
+										const urls = result.urls;
+										if (urls) {
+											// urls 可能是单个URL字符串或逗号分隔的多个URL
+											const urlArray = urls.split(',');
+											const uploadedUrl = urlArray[0];
+											console.log('录音上传成功，URL:', uploadedUrl);
+											resolve(uploadedUrl);
+										} else {
+											console.error('上传响应中没有urls字段');
+											resolve(null);
+										}
+									} else {
+										console.error('上传失败:', result.msg);
+										resolve(null);
+									}
+								} else {
+									console.error('上传失败，状态码:', uploadFileRes.statusCode);
+									resolve(null);
+								}
+							},
+							fail: (error) => {
+								console.error('上传录音文件失败:', error);
+								resolve(null);
+							}
+						});
+					});
+				} catch (error) {
+					console.error('上传录音出错:', error);
+					return null;
+				}
+			},
 				
 				// 检查活跃的通话
 				checkActiveCalls() {

@@ -21,7 +21,9 @@
 					</view>
 					<view v-if="record.callDuration" class="call-footer">
 						<text class="duration">通话时长：{{ formatDuration(record.callDuration) }}</text>
-						<text v-if="record.recordingUrl" class="recording" @click="playRecording(record.recordingUrl)">🎵 播放录音</text>
+						<text v-if="record.callRecordingUrl" class="recording" @click="playRecording(record.callRecordingUrl, record.id)">
+							{{ currentPlayingId === record.id ? '⏸ 暂停' : '🎵 播放录音' }}
+						</text>
 					</view>
 				</view>
 			</view>
@@ -53,22 +55,43 @@
 	// 导入通话记录API
 	import callRecordApi from '../../api/callRecord.js';
 		export default {
-		data() {
-			return {
-				callRecords: [],
-				loading: false,
-				currentPage: 1,
-				pageSize: 10,
-				totalCount: 0
-			}
-		},
-		onLoad() {
-			this.loadCallRecords();
-		},
-		onShow() {
-			// 页面显示时刷新数据
-			this.loadCallRecords();
-		},
+	data() {
+		return {
+			callRecords: [],
+			loading: false,
+			currentPage: 1,
+			pageSize: 10,
+			totalCount: 0,
+			audioContext: null, // 音频上下文
+			currentPlayingId: null // 当前播放的录音ID
+		}
+	},
+	onLoad() {
+		this.loadCallRecords();
+		// 创建音频上下文
+		this.audioContext = uni.createInnerAudioContext();
+		this.audioContext.onEnded(() => {
+			this.currentPlayingId = null;
+		});
+		this.audioContext.onError((err) => {
+			console.error('音频播放错误:', err);
+			uni.showToast({
+				title: '播放失败',
+				icon: 'none'
+			});
+			this.currentPlayingId = null;
+		});
+	},
+	onShow() {
+		// 页面显示时刷新数据
+		this.loadCallRecords();
+	},
+	onUnload() {
+		// 页面卸载时销毁音频上下文
+		if (this.audioContext) {
+			this.audioContext.destroy();
+		}
+	},
 		methods: {
 		// 加载通话记录列表
 		async loadCallRecords() {
@@ -138,12 +161,46 @@
 				}
 			},
 			
-		// 播放录音（占位函数）
-		playRecording(url) {
-			uni.showToast({
-				title: '播放录音功能待实现',
-				icon: 'none'
-			});
+		// 播放录音
+		playRecording(url, recordId) {
+			if (!url) {
+				uni.showToast({
+					title: '暂无录音',
+					icon: 'none'
+				});
+				return;
+			}
+			
+			try {
+				// 如果正在播放同一个录音，则暂停
+				if (this.currentPlayingId === recordId) {
+					this.audioContext.pause();
+					this.currentPlayingId = null;
+					return;
+				}
+				
+				// 如果正在播放其他录音，先停止
+				if (this.currentPlayingId !== null) {
+					this.audioContext.stop();
+				}
+				
+				// 播放新录音
+				this.audioContext.src = url;
+				this.audioContext.play();
+				this.currentPlayingId = recordId;
+				
+				uni.showToast({
+					title: '开始播放',
+					icon: 'none',
+					duration: 1000
+				});
+			} catch (error) {
+				console.error('播放录音失败:', error);
+				uni.showToast({
+					title: '播放失败',
+					icon: 'none'
+				});
+			}
 		},
 		
 		// 跳转到首页

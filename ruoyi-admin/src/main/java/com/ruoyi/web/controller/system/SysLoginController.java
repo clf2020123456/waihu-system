@@ -58,9 +58,14 @@ public class SysLoginController
     {
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
-        String token = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
+        LoginUser loginUser = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
                 loginBody.getUuid());
-        ajax.put(Constants.TOKEN, token);
+        ajax.put(Constants.TOKEN, loginUser.getToken());
+        // 如果有到期警告信息，一并返回
+        if (loginUser.getExpiryWarning() != null)
+        {
+            ajax.put("expiryWarning", loginUser.getExpiryWarning());
+        }
         return ajax;
     }
 

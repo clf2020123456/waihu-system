@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.TodoItemMapper">
+    
+    <resultMap type="TodoItem" id="TodoItemResult">
+        <result property="id"    column="id"    />
+        <result property="customerId"    column="customer_id"    />
+        <result property="followUpId"    column="follow_up_id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="title"    column="title"    />
+        <result property="content"    column="content"    />
+        <result property="remindTime"    column="remind_time"    />
+        <result property="status"    column="status"    />
+        <result property="type"    column="type"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="customerName"    column="customer_name"    />
+        <result property="customerPhone"    column="customer_phone"    />
+    </resultMap>
+
+    <sql id="selectTodoItemVo">
+        select t.id, t.customer_id, t.follow_up_id, t.user_id, t.title, t.content, 
+               t.remind_time, t.status, t.type, t.create_time, t.update_time,
+               c.customer_name, c.phone as customer_phone
+        from sys_todo_item t
+        left join customer c on t.customer_id = c.id
+    </sql>
+
+    <select id="selectTodoItemList" parameterType="TodoItem" resultMap="TodoItemResult">
+        <include refid="selectTodoItemVo"/>
+        <where>  
+            <if test="customerId != null "> and t.customer_id = #{customerId}</if>
+            <if test="followUpId != null "> and t.follow_up_id = #{followUpId}</if>
+            <if test="userId != null "> and t.user_id = #{userId}</if>
+            <if test="title != null  and title != ''"> and t.title like concat('%', #{title}, '%')</if>
+            <if test="status != null  and status != ''"> and t.status = #{status}</if>
+            <if test="type != null  and type != ''"> and t.type = #{type}</if>
+            <if test="params.beginRemindTime != null and params.beginRemindTime != '' and params.endRemindTime != null and params.endRemindTime != ''"> and t.remind_time between #{params.beginRemindTime} and #{params.endRemindTime}</if>
+        </where>
+        order by t.status asc, t.remind_time asc
+    </select>
+    
+    <select id="selectTodoItemById" parameterType="Long" resultMap="TodoItemResult">
+        <include refid="selectTodoItemVo"/>
+        where t.id = #{id}
+    </select>
+
+    <select id="selectUnreadCountByUserId" parameterType="Long" resultType="int">
+        select count(*) from sys_todo_item
+        where user_id = #{userId} and status = '0'
+    </select>
+        
+    <insert id="insertTodoItem" parameterType="TodoItem" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_todo_item
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">customer_id,</if>
+            <if test="followUpId != null">follow_up_id,</if>
+            <if test="userId != null">user_id,</if>
+            <if test="title != null and title != ''">title,</if>
+            <if test="content != null">content,</if>
+            <if test="remindTime != null">remind_time,</if>
+            <if test="status != null">status,</if>
+            <if test="type != null">type,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="customerId != null">#{customerId},</if>
+            <if test="followUpId != null">#{followUpId},</if>
+            <if test="userId != null">#{userId},</if>
+            <if test="title != null and title != ''">#{title},</if>
+            <if test="content != null">#{content},</if>
+            <if test="remindTime != null">#{remindTime},</if>
+            <if test="status != null">#{status},</if>
+            <if test="type != null">#{type},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateTodoItem" parameterType="TodoItem">
+        update sys_todo_item
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="customerId != null">customer_id = #{customerId},</if>
+            <if test="followUpId != null">follow_up_id = #{followUpId},</if>
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="title != null and title != ''">title = #{title},</if>
+            <if test="content != null">content = #{content},</if>
+            <if test="remindTime != null">remind_time = #{remindTime},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="type != null">type = #{type},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <update id="markAsRead" parameterType="Long">
+        update sys_todo_item set status = '1', update_time = now()
+        where id = #{id}
+    </update>
+
+    <update id="batchMarkAsRead" parameterType="Long">
+        update sys_todo_item set status = '1', update_time = now()
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <delete id="deleteTodoItemById" parameterType="Long">
+        delete from sys_todo_item where id = #{id}
+    </delete>
+
+    <delete id="deleteTodoItemByIds" parameterType="String">
+        delete from sys_todo_item where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>
+

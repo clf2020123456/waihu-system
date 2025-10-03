@@ -55,20 +55,24 @@ public class UserDetailsServiceImpl implements UserDetailsService
             throw new ServiceException(MessageUtils.message("user.blocked"));
         }
 
-        // 检查账号到期状态
-        checkAccountExpiry(user);
-
         passwordService.validate(user);
 
-        return createLoginUser(user);
+        LoginUser loginUser = createLoginUser(user);
+        
+        // 检查账号到期状态并设置警告信息
+        String expiryWarning = checkAccountExpiry(user);
+        loginUser.setExpiryWarning(expiryWarning);
+
+        return loginUser;
     }
 
     /**
      * 检查账号到期状态
      * 
      * @param user 用户信息
+     * @return 到期警告信息，如果没有警告则返回null
      */
-    private void checkAccountExpiry(SysUser user)
+    private String checkAccountExpiry(SysUser user)
     {
         SysUser companyUser = null;
         
@@ -88,15 +92,31 @@ public class UserDetailsServiceImpl implements UserDetailsService
         if (companyUser != null && companyUser.getExpiryDate() != null)
         {
             Date now = new Date();
-            if (now.after(companyUser.getExpiryDate()))
+            Date expiryDate = companyUser.getExpiryDate();
+            
+            // 如果已经到期，抛出异常不允许登录
+            if (now.after(expiryDate))
             {
                 log.info("登录用户：{} 所属公司账号已到期.", user.getUserName());
                 throw new ServiceException("账号已到期，请联系管理员续费");
             }
+            
+            // 计算剩余天数
+            long diffInMillies = expiryDate.getTime() - now.getTime();
+            long diffInDays = diffInMillies / (1000 * 60 * 60 * 24);
+            
+            // 如果剩余天数小于等于7天，返回警告信息
+            if (diffInDays <= 7)
+            {
+                log.info("登录用户：{} 所属公司账号还有{}天到期.", user.getUserName(), diffInDays);
+                return "您的账号还有" + diffInDays + "天到期，请及时联系管理员续费";
+            }
         }
+        
+        return null;
     }
 
-    public UserDetails createLoginUser(SysUser user)
+    public LoginUser createLoginUser(SysUser user)
     {
         return new LoginUser(user.getUserId(), user.getDeptId(), user, permissionService.getMenuPermission(user));
     }

@@ -63,9 +63,9 @@ public class SysLoginService
      * @param password 密码
      * @param code 验证码
      * @param uuid 唯一标识
-     * @return 结果
+     * @return 登录用户信息（包含token和到期警告）
      */
-    public String login(String username, String password, String code, String uuid)
+    public LoginUser login(String username, String password, String code, String uuid)
     {
         // OEM系统验证
         validateOemSystem(username);
@@ -103,7 +103,9 @@ public class SysLoginService
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
         recordLoginInfo(loginUser.getUserId());
         // 生成token
-        return tokenService.createToken(loginUser);
+        String token = tokenService.createToken(loginUser);
+        loginUser.setToken(token);
+        return loginUser;
     }
 
     /**

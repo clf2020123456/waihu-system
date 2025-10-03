@@ -71,6 +71,11 @@ public class LoginUser implements UserDetails
      */
     private SysUser user;
 
+    /**
+     * 账号到期提醒消息
+     */
+    private String expiryWarning;
+
     public LoginUser()
     {
     }
@@ -256,6 +261,16 @@ public class LoginUser implements UserDetails
     public void setUser(SysUser user)
     {
         this.user = user;
+    }
+
+    public String getExpiryWarning()
+    {
+        return expiryWarning;
+    }
+
+    public void setExpiryWarning(String expiryWarning)
+    {
+        this.expiryWarning = expiryWarning;
     }
 
     @Override

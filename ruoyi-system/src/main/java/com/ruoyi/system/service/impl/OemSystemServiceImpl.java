@@ -14,12 +14,12 @@ import com.ruoyi.system.service.IOemSystemService;
 
 /**
  * OEM贴牌系统Service业务层处理
- * 
+ *
  * @author ruoyi
  * @date 2025-10-02
  */
 @Service
-public class OemSystemServiceImpl implements IOemSystemService 
+public class OemSystemServiceImpl implements IOemSystemService
 {
     @Autowired
     private OemSystemMapper oemSystemMapper;
@@ -27,12 +27,12 @@ public class OemSystemServiceImpl implements IOemSystemService
     @Autowired
     private RestTemplate restTemplate;
 
-    @Value("${oem.validate.url:http://localhost:8080}")
+    @Value("${oem.validate.url:http://localhost:8089}")
     private String oemValidateUrl;
 
     /**
      * 查询OEM贴牌系统
-     * 
+     *
      * @param id OEM贴牌系统主键
      * @return OEM贴牌系统
      */
@@ -44,7 +44,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 根据系统名称查询OEM贴牌系统
-     * 
+     *
      * @param systemName 系统名称
      * @return OEM贴牌系统
      */
@@ -56,7 +56,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 查询OEM贴牌系统列表
-     * 
+     *
      * @param oemSystem OEM贴牌系统
      * @return OEM贴牌系统
      */
@@ -68,7 +68,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 新增OEM贴牌系统
-     * 
+     *
      * @param oemSystem OEM贴牌系统
      * @return 结果
      */
@@ -81,7 +81,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 修改OEM贴牌系统
-     * 
+     *
      * @param oemSystem OEM贴牌系统
      * @return 结果
      */
@@ -94,7 +94,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 批量删除OEM贴牌系统
-     * 
+     *
      * @param ids 需要删除的OEM贴牌系统主键
      * @return 结果
      */
@@ -106,7 +106,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 删除OEM贴牌系统信息
-     * 
+     *
      * @param id OEM贴牌系统主键
      * @return 结果
      */
@@ -118,7 +118,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 验证OEM系统是否可用（通过HTTP请求调用接口）
-     * 
+     *
      * @param systemName 系统名称
      * @return 结果 true=可用 false=不可用
      */
@@ -129,17 +129,17 @@ public class OemSystemServiceImpl implements IOemSystemService
         {
             // 构建验证接口URL
             String url = oemValidateUrl + "/system/oemSystem/validate/" + systemName;
-            
+
             // 发送HTTP GET请求
             AjaxResult result = restTemplate.getForObject(url, AjaxResult.class);
-            
+
             // 判断返回结果
             if (result != null && result.get("code") != null)
             {
                 Integer code = (Integer) result.get("code");
                 return code == 200; // 200表示成功
             }
-            
+
             return false;
         }
         catch (Exception e)
@@ -151,7 +151,7 @@ public class OemSystemServiceImpl implements IOemSystemService
 
     /**
      * 直接验证OEM系统是否可用（查询数据库，供接口调用）
-     * 
+     *
      * @param systemName 系统名称
      * @return 结果 true=可用 false=不可用
      */
@@ -163,19 +163,19 @@ public class OemSystemServiceImpl implements IOemSystemService
         {
             return false;
         }
-        
+
         // 检查状态是否正常
         if (!"0".equals(oemSystem.getStatus()))
         {
             return false;
         }
-        
+
         // 检查是否开启
         if (!"1".equals(oemSystem.getIsEnabled()))
         {
             return false;
         }
-        
+
         // 检查是否过期
         if (oemSystem.getExpiryDate() != null)
         {
@@ -185,7 +185,7 @@ public class OemSystemServiceImpl implements IOemSystemService
                 return false;
             }
         }
-        
+
         return true;
     }
 }

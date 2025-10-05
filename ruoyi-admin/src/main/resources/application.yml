@@ -16,7 +16,7 @@ ruoyi:
 # 开发环境配置
 server:
   # 服务器的HTTP端口，默认为8080
-  port: 8080
+  port: 8089
   servlet:
     # 应用的访问路径
     context-path: /
@@ -49,7 +49,7 @@ user:
 oem:
   validate:
     # OEM系统验证接口地址（用于登录时验证系统是否可用）
-    url: http://localhost:8080
+    url: http://localhost:8089
 
 # Spring配置
 spring:

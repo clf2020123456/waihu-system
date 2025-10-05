@@ -219,7 +219,7 @@
 </template>
 
 <script>
-		import { get, post, put } from '@/utils/request.js';
+		import { get, post, put, BASE_URL } from '@/utils/request.js';
 import { getTaskCustomerList } from '@/api/task.js';
 import callRecordApi from '@/api/callRecord.js';
 import smsRecordApi from '@/api/smsRecord.js';
@@ -515,7 +515,8 @@ import smsRecordApi from '@/api/smsRecord.js';
 						taskId: taskId,
 						batchNo: customer.batchNo || null,
 						tags: customer.tags || null,
-						consumptionAmount: customer.consumptionAmount
+						consumptionAmount: customer.consumptionAmount,
+						recordingStarted: false  // 标记录音是否已启动
 					};
 					console.log('consumptionAmount', callRecord.consumptionAmount);
 					// 使用plus.device.dial进行拨号（Android App端）
@@ -523,12 +524,7 @@ import smsRecordApi from '@/api/smsRecord.js';
 						plus.device.dial(customer.phone, false); // false表示打开拨号界面
 						console.log(`拨打电话成功: ${customer.phone}`);
 						
-						// 开始录音
-						console.log('consumptionAmount', callRecord.consumptionAmount);
-						this.startCallRecording(callRecord, () => {
-							console.log('开始录音');
-						});
-						console.log('consumptionAmount', callRecord.consumptionAmount);
+						// 不在这里启动录音，等检测到通话开始后再启动
 						// 开始监听通话状态
 						this.startCallStatusMonitoring(callRecord, () => {
 							// 通话结束，保存记录
@@ -545,49 +541,260 @@ import smsRecordApi from '@/api/smsRecord.js';
 					}
 				},
 				
-				// 开始录音
-				startCallRecording(callRecord, onSuccess) {
-					try {
-						// 创建录音管理器
-						const recordingManager = uni.getRecorderManager();
-						
-						// 录音配置
-						const options = {
-							duration: 600000, // 最长10分钟
-							sampleRate: 16000,
-							numberOfChannels: 1,
-							encodeBitRate: 96000,
-							format: 'mp3',
-							frameSize: 50
-						};
-						
-						// 录音开始
-						recordingManager.start(options);
-						
-						// 录音开始成功
-						recordingManager.onStart(() => {
-							console.log('录音开始');
-							onSuccess();
+			// 开始录音（Android原生通话录音）
+			startCallRecording(callRecord, onSuccess) {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+					console.log('开始Android原生通话录音');
+					
+					// 检查录音权限
+					const main = plus.android.runtimeMainActivity();
+					const PackageManager = plus.android.importClass('android.content.pm.PackageManager');
+					const RECORD_AUDIO = 'android.permission.RECORD_AUDIO';
+					const hasPermission = main.checkSelfPermission(RECORD_AUDIO);
+					
+					if (hasPermission !== PackageManager.PERMISSION_GRANTED) {
+						console.error('❌ 缺少录音权限');
+						uni.showToast({
+							title: '缺少录音权限',
+							icon: 'none',
+							duration: 2000
 						});
-						
-						// 录音结束
-						recordingManager.onStop((res) => {
-							console.log('录音结束', res);
-							callRecord.callRecordingUrl = res.tempFilePath;
-						});
-						
-						// 录音错误
-						recordingManager.onError((err) => {
-							console.error('录音错误:', err);
-						});
-						
-						// 保存录音管理器引用
-						callRecord.recordingManager = recordingManager;
-						
-					} catch (error) {
-						console.error('启动录音失败:', error);
+						if (onSuccess) onSuccess();
+						return;
 					}
-				},
+					
+					console.log('✅ 录音权限已授予');
+					
+					// 导入Android类
+					const MediaRecorder = plus.android.importClass('android.media.MediaRecorder');
+					const File = plus.android.importClass('java.io.File');
+					const AudioSource = plus.android.importClass('android.media.MediaRecorder$AudioSource');
+					
+					// 创建录音文件路径（先创建）
+					const timestamp = new Date().getTime();
+					const fileName = `call_${timestamp}.m4a`;  // 改为.m4a格式
+					
+					// 使用应用私有目录（复用已有的main变量）
+					const filesDir = main.getFilesDir();
+						const recordingsDir = new File(filesDir, 'recordings');
+						
+						// 确保目录存在
+						if (!recordingsDir.exists()) {
+							recordingsDir.mkdirs();
+						}
+						
+						const outputFile = new File(recordingsDir, fileName);
+						const outputPath = outputFile.getAbsolutePath();
+						
+						console.log('录音文件路径:', outputPath);
+						
+						// 创建MediaRecorder实例
+						const recorder = new MediaRecorder();
+						
+				// 尝试不同的音频源，按优先级排序
+				// 注意：VOICE_CALL在大部分设备上被限制，建议直接使用MIC
+				let audioSourceSet = false;
+				let usedAudioSource = null;
+				const audioSources = [
+					{ name: 'MIC', value: 1 },                  // 麦克风（单向，但最稳定）- 优先使用
+					{ name: 'VOICE_COMMUNICATION', value: 7 },  // 语音通信（部分设备支持）
+					{ name: 'VOICE_CALL', value: 4 }            // 通话录音（双向，但大部分设备已被限制）
+				];
+					
+					for (let source of audioSources) {
+						try {
+							console.log(`尝试使用音频源: ${source.name} (${source.value})`);
+							recorder.setAudioSource(source.value);
+							audioSourceSet = true;
+							usedAudioSource = source.name;
+							console.log(`✅ 成功设置音频源: ${source.name}`);
+							
+							// 显示提示
+							uni.showToast({
+								title: `音频源: ${source.name}`,
+								icon: 'none',
+								duration: 2000
+							});
+							break;
+						} catch (e) {
+							console.warn(`❌ 音频源 ${source.name} 不可用:`, e.message);
+							// 如果设置失败，需要重新创建recorder
+							if (source !== audioSources[audioSources.length - 1]) {
+								try {
+									recorder.reset();
+								} catch (resetError) {
+									// 忽略reset错误
+								}
+							}
+						}
+					}
+					
+					if (!audioSourceSet) {
+						console.error('❌ 所有音频源都不可用');
+						uni.showToast({
+							title: '设备不支持录音',
+							icon: 'none',
+							duration: 2000
+						});
+						if (onSuccess) onSuccess();
+						return;
+					}
+					
+					// 保存使用的音频源信息
+					callRecord.audioSource = usedAudioSource;
+						
+						// 设置输出格式
+						recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+						
+						// 设置音频编码器
+						recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+						
+						// 设置采样率和比特率
+						recorder.setAudioSamplingRate(44100);  // 提高采样率
+						recorder.setAudioEncodingBitRate(128000);  // 提高比特率
+						recorder.setAudioChannels(1);  // 单声道
+						
+						// 设置输出文件
+						recorder.setOutputFile(outputPath);
+						
+						// 准备录音
+						try {
+							recorder.prepare();
+							console.log('录音准备完成');
+						} catch (prepareError) {
+							console.error('录音准备失败:', prepareError);
+							if (onSuccess) onSuccess();
+							return;
+						}
+						
+						// 开始录音
+						try {
+							recorder.start();
+							console.log('通话录音已开始');
+							
+							// 保存录音器引用和文件路径
+							callRecord.nativeRecorder = recorder;
+							callRecord.recordingFilePath = outputPath;
+							callRecord.recordingStartTime = Date.now();
+							
+							if (onSuccess) onSuccess();
+						} catch (startError) {
+							console.error('录音启动失败:', startError);
+							try {
+								recorder.release();
+							} catch (e) {}
+							if (onSuccess) onSuccess();
+						}
+						
+					} else {
+						// iOS或其他平台使用uni录音API（无法录制通话）
+						console.warn('iOS平台不支持通话录音');
+						if (onSuccess) onSuccess();
+					}
+					// #endif
+					
+					// #ifndef APP-PLUS
+					console.warn('非APP平台不支持通话录音');
+					if (onSuccess) onSuccess();
+					// #endif
+					
+				} catch (error) {
+					console.error('启动通话录音失败:', error);
+					if (onSuccess) onSuccess();
+				}
+			},
+			
+			// 停止录音
+			stopCallRecording(callRecord) {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android' && callRecord.nativeRecorder) {
+						console.log('停止通话录音');
+						console.log(`使用的音频源: ${callRecord.audioSource || '未知'}`);
+						
+						try {
+							// 计算录音时长
+							const recordingDuration = callRecord.recordingStartTime 
+								? (Date.now() - callRecord.recordingStartTime) / 1000 
+								: 0;
+							console.log(`录音时长: ${recordingDuration}秒`);
+							
+							// 只有录音超过1秒才停止（避免停止未真正开始的录音）
+							if (recordingDuration > 1) {
+								// 停止录音
+								callRecord.nativeRecorder.stop();
+								console.log('录音已停止');
+							} else {
+								console.warn('⚠️ 录音时间过短，可能未正常启动');
+							}
+							
+							// 释放资源
+							callRecord.nativeRecorder.release();
+							console.log('录音资源已释放');
+							
+							// 检查文件是否存在且大小大于0
+							if (callRecord.recordingFilePath) {
+								const File = plus.android.importClass('java.io.File');
+								const file = new File(callRecord.recordingFilePath);
+								
+								if (file.exists()) {
+									const fileSize = file.length();
+									const fileSizeKB = (fileSize / 1024).toFixed(2);
+									console.log(`📁 录音文件大小: ${fileSize} bytes (${fileSizeKB} KB)`);
+									
+									if (fileSize > 0) {
+										// 将文件路径保存到callRecordingUrl字段
+										callRecord.callRecordingUrl = callRecord.recordingFilePath;
+										console.log('✅ 通话录音已保存:', callRecord.recordingFilePath);
+										
+										// 显示成功提示
+										uni.showToast({
+											title: `录音成功 ${fileSizeKB}KB`,
+											icon: 'success',
+											duration: 1500
+										});
+									} else {
+										console.error('❌ 录音文件为空(0字节)');
+										console.error(`   音频源: ${callRecord.audioSource}`);
+										console.error('   可能原因: 设备不支持该音频源录音或权限被限制');
+										callRecord.callRecordingUrl = null;
+										
+										// 显示警告提示
+										uni.showToast({
+											title: `录音失败: ${callRecord.audioSource}不可用`,
+											icon: 'none',
+											duration: 2000
+										});
+										
+										// 删除空文件
+										try {
+											file.delete();
+										} catch (delError) {}
+									}
+								} else {
+									console.warn('⚠️ 录音文件不存在');
+									callRecord.callRecordingUrl = null;
+								}
+							}
+							
+						} catch (e) {
+							console.error('停止录音时出错:', e);
+							// 尝试释放资源
+							try {
+								if (callRecord.nativeRecorder) {
+									callRecord.nativeRecorder.release();
+								}
+							} catch (releaseError) {}
+							callRecord.callRecordingUrl = null;
+						}
+					}
+					// #endif
+				} catch (error) {
+					console.error('停止录音失败:', error);
+				}
+			},
 				
 				// 开始监听通话状态
 				startCallStatusMonitoring(callRecord, onCallEnd, customer, taskId, task) {
@@ -603,20 +810,20 @@ import smsRecordApi from '@/api/smsRecord.js';
 					duration: 1000
 				});
 					
-					// 使用固定时间间隔，5分钟后自动继续下一个号码
-					const timeoutTimer = setTimeout(() => {
-						if (isCallActive) {
-							console.log('通话时间到，自动继续下一个号码');
-							isCallActive = false;
-							
-							// 停止录音
-							if (callRecord.recordingManager) {
-								callRecord.recordingManager.stop();
-							}
-							
-							// 计算通话时长
-							const elapsed = Date.now() - startTime;
-							callRecord.callDuration = Math.floor(elapsed / 1000);
+				// 使用固定时间间隔，5分钟后自动继续下一个号码
+				const timeoutTimer = setTimeout(() => {
+					if (isCallActive) {
+						console.log('通话时间到，自动继续下一个号码');
+						isCallActive = false;
+						
+						// 停止录音（如果已启动）
+						if (callRecord.recordingStarted) {
+							this.stopCallRecording(callRecord);
+						}
+						
+						// 计算通话时长
+						const elapsed = Date.now() - startTime;
+						callRecord.callDuration = Math.floor(elapsed / 1000);
 							
 						// 显示超时提示
 						uni.showToast({
@@ -638,30 +845,41 @@ import smsRecordApi from '@/api/smsRecord.js';
 						}
 					}, this.callTimeout); // 使用配置的超时时间
 					
-					// 同时尝试检测通话状态，如果检测到通话结束则提前继续
-					const statusTimer = setInterval(() => {
-						if (!isCallActive) return;
+				// 同时尝试检测通话状态，如果检测到通话结束则提前继续
+				const statusTimer = setInterval(() => {
+					if (!isCallActive) return;
+					
+					// 检查通话状态
+					this.getCallStatus((status) => {
+						console.log(`当前电话状态: ${status}`);
 						
-						// 检查通话状态
-						this.getCallStatus((status) => {
-							console.log(`当前电话状态: ${status}`);
-							
-							// 如果状态为空闲(0)或错误(-1)，认为通话结束
-							if (status === 0 || status === -1) {
-								if (isCallActive) {
-							console.log('检测到通话结束，提前继续下一个号码');
-							clearInterval(statusTimer);
-							clearTimeout(timeoutTimer);
-							isCallActive = false;
-							
-							// 停止录音
-							if (callRecord.recordingManager) {
-								callRecord.recordingManager.stop();
-							}
-							
-							// 计算通话时长
-							const elapsed = Date.now() - startTime;
-							callRecord.callDuration = Math.floor(elapsed / 1000);
+						// 状态说明: 0=IDLE(空闲), 1=RINGING(响铃), 2=OFFHOOK(通话中)
+						
+						// 如果检测到通话开始(OFFHOOK状态)且录音未启动，则启动录音
+						if (status === 2 && !callRecord.recordingStarted) {
+							console.log('检测到通话建立，启动录音');
+							callRecord.recordingStarted = true;
+							this.startCallRecording(callRecord, () => {
+								console.log('通话录音已启动');
+							});
+						}
+						
+						// 如果状态为空闲(0)或错误(-1)，认为通话结束
+						if (status === 0 || status === -1) {
+							if (isCallActive) {
+						console.log('检测到通话结束，提前继续下一个号码');
+						clearInterval(statusTimer);
+						clearTimeout(timeoutTimer);
+						isCallActive = false;
+						
+						// 停止录音（如果已启动）
+						if (callRecord.recordingStarted) {
+							this.stopCallRecording(callRecord);
+						}
+						
+						// 计算通话时长
+						const elapsed = Date.now() - startTime;
+						callRecord.callDuration = Math.floor(elapsed / 1000);
 							
 						// 显示通话结束提示
 						uni.showToast({
@@ -752,15 +970,25 @@ import smsRecordApi from '@/api/smsRecord.js';
 			},
 			
 			// 上传录音文件
-			async uploadRecording(tempFilePath) {
+			async uploadRecording(filePath) {
 				try {
-					// 获取BASE_URL配置
-					const BASE_URL = 'http://192.168.0.101:8080';
-					
 					return new Promise((resolve, reject) => {
+						// 处理Android原生文件路径
+						let uploadPath = filePath;
+						
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android' && filePath && filePath.startsWith('/data/')) {
+							// 原生路径需要转换为file://格式
+							uploadPath = 'file://' + filePath;
+							console.log('转换为file://格式:', uploadPath);
+						}
+						// #endif
+						
+						console.log('准备上传录音文件:', uploadPath);
+						
 						uni.uploadFile({
 							url: BASE_URL + '/common/uploads',
-							filePath: tempFilePath,
+							filePath: uploadPath,
 							name: 'files',
 							header: {
 								'Authorization': 'Bearer ' + uni.getStorageSync('token')

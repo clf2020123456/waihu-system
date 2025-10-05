@@ -21,7 +21,7 @@ public class MimeTypeUtils
 
     public static final String[] FLASH_EXTENSION = { "swf", "flv" };
 
-    public static final String[] MEDIA_EXTENSION = { "swf", "flv", "mp3", "wav", "wma", "wmv", "mid", "avi", "mpg",
+    public static final String[] MEDIA_EXTENSION = { "swf", "flv", "mp3","m4a", "wav", "wma", "wmv", "mid", "avi", "mpg",
             "asf", "rm", "rmvb" };
 
     public static final String[] VIDEO_EXTENSION = { "mp4", "avi", "rmvb" };
@@ -34,7 +34,7 @@ public class MimeTypeUtils
             // 压缩文件
             "rar", "zip", "gz", "bz2",
             // 视频格式
-            "mp4", "avi", "rmvb","mp3",
+            "mp4", "avi", "rmvb","mp3","m4a",
             // pdf
             "pdf" };
 

@@ -4,7 +4,7 @@
  */
 
 // 基础配置
-const BASE_URL = 'http://192.168.0.101:8080';
+const BASE_URL = 'http://192.168.0.104:8080';
 const TOKEN_KEY = 'token';
 
 // 跳转登录页标志位
@@ -270,5 +270,6 @@ export {
 	setToken,
 	clearToken,
 	isLoggedIn,
-	goToLogin
+	goToLogin,
+	BASE_URL
 };

@@ -13,8 +13,21 @@
     <!-- 客户列表 -->
     <view class="customer-list">
       <view class="list-header">
-        <text class="list-title">任务客户</text>
-        <text class="list-count">{{ customerList.length }} 位客户</text>
+        <view class="header-top">
+          <text class="list-title">任务客户</text>
+          <text class="list-count">{{ customerList.length }} 位客户</text>
+        </view>
+        
+        <!-- 拨号进度 -->
+        <view class="call-progress">
+          <view class="progress-info">
+            <text class="progress-label">拨号进度</text>
+            <text class="progress-stats">{{ dialedCount }}/{{ customerList.length }} ({{ progressPercentage }}%)</text>
+          </view>
+          <view class="progress-bar-container">
+            <view class="progress-bar" :style="{ width: progressPercentage + '%' }"></view>
+          </view>
+        </view>
       </view>
 
       <!-- 加载状态 -->
@@ -36,6 +49,7 @@
               <text class="customer-name">{{ customer.customerName }}</text>
               <text class="customer-phone">{{ customer.phone }}</text>
               <text class="customer-tags">{{ customer.tags || '无标签' }}</text>
+              <text class="customer-remark" v-if="customer.customerRemark">备注：{{ customer.customerRemark }}</text>
               <text class="customer-amount">消费金额：${{ customer.consumptionAmount || '0' }}</text>
             </view>
             <view class="customer-actions">
@@ -150,6 +164,22 @@ export default {
       phoneStatusTags: [], // 电话状态标签列表
       userDefinedTags: [] // 用户自定义标签列表
     };
+  },
+  computed: {
+    // 计算已拨打数量（基于客户标签状态）
+    dialedCount() {
+      if (!this.customerList || this.customerList.length === 0) return 0;
+      // 统计标签不为空且不为"未拨号"或"无标签"的客户数量
+      return this.customerList.filter(customer => {
+        const tag = customer.tags;
+        return tag && tag !== '未拨号' && tag !== '无标签' && tag.trim() !== '';
+      }).length;
+    },
+    // 计算拨号进度百分比
+    progressPercentage() {
+      if (this.customerList.length === 0) return 0;
+      return Math.floor((this.dialedCount / this.customerList.length) * 100);
+    }
   },
   onShow() {
     // 页面显示时检查是否需要自动拨号
@@ -912,11 +942,15 @@ export default {
   }
   
   .list-header {
-    display: flex;
-    align-items: center;
     padding: 30rpx 32rpx 24rpx;
     border-bottom: 2rpx solid rgba(102, 126, 234, 0.1);
     background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+  }
+  
+  .header-top {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20rpx;
   }
   
   .list-title {
@@ -937,6 +971,64 @@ export default {
     padding: 6rpx 12rpx;
     border-radius: 16rpx;
     font-weight: 500;
+  }
+  
+  /* 拨号进度样式 */
+  .call-progress {
+    width: 100%;
+  }
+  
+  .progress-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12rpx;
+  }
+  
+  .progress-label {
+    font-size: 26rpx;
+    color: #2c3e50;
+    font-weight: 600;
+  }
+  
+  .progress-stats {
+    font-size: 24rpx;
+    color: #667eea;
+    font-weight: 600;
+  }
+  
+  .progress-bar-container {
+    width: 100%;
+    height: 16rpx;
+    background-color: rgba(102, 126, 234, 0.1);
+    border-radius: 8rpx;
+    overflow: hidden;
+    position: relative;
+  }
+  
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border-radius: 8rpx;
+    transition: width 0.3s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .progress-bar::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+    animation: shimmer 2s infinite;
+  }
+  
+  @keyframes shimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
   }
   
   /* 加载状态 */
@@ -1032,6 +1124,15 @@ export default {
     color: #999;
     display: block;
     margin-bottom: 4rpx;
+  }
+  
+  .customer-remark {
+    font-size: 24rpx;
+    color: #666;
+    display: block;
+    margin-bottom: 4rpx;
+    font-style: italic;
+    line-height: 1.4;
   }
   
   .customer-id {

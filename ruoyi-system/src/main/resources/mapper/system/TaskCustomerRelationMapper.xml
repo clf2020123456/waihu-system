@@ -25,6 +25,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="tags"    column="tags"    />
         <result property="smsStatus"    column="sms_status"    />
         <result property="consumptionAmount"    column="consumption_amount"    />
+        <result property="customerRemark"    column="customer_remark"    />
     </resultMap>
 
     <sql id="selectTaskCustomerRelationVo">
@@ -34,7 +35,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectTaskCustomerRelationList" parameterType="TaskCustomerRelation" resultMap="TaskCustomerRelationWithCustomerResult">
         select tcr.id, tcr.customer_id, tcr.task_id, tcr.status, tcr.type, 
                tcr.create_by, tcr.create_time, tcr.update_by, tcr.update_time, tcr.remark,
-               c.customer_name, c.phone, c.batch_no, c.tags, c.sms_status, c.consumption_amount
+               c.customer_name, c.phone, c.batch_no, c.tags, c.sms_status, c.consumption_amount, c.remark as customer_remark
         from task_customer_relation tcr
         left join customer c on tcr.customer_id = c.id
         <where>  

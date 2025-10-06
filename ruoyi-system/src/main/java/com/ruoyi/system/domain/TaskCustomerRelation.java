@@ -58,6 +58,10 @@ public class TaskCustomerRelation extends BaseEntity
     @Excel(name = "消费金额")
     private Long consumptionAmount;
 
+    /** 客户备注 */
+    @Excel(name = "客户备注")
+    private String customerRemark;
+
     public void setId(Long id) 
     {
         this.id = id;
@@ -168,6 +172,16 @@ public class TaskCustomerRelation extends BaseEntity
         return consumptionAmount;
     }
 
+    public void setCustomerRemark(String customerRemark)
+    {
+        this.customerRemark = customerRemark;
+    }
+
+    public String getCustomerRemark()
+    {
+        return customerRemark;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -182,6 +196,7 @@ public class TaskCustomerRelation extends BaseEntity
             .append("tags", getTags())
             .append("smsStatus", getSmsStatus())
             .append("consumptionAmount", getConsumptionAmount())
+            .append("customerRemark", getCustomerRemark())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())
             .append("updateBy", getUpdateBy())

@@ -33,6 +33,11 @@ const smsRecordApi = {
 	// 导出短信记录
 	exportSmsRecord(params = {}) {
 		return post('/system/smsRecord/export', params);
+	},
+	
+	// 发送短信并保存记录
+	sendSms(data) {
+		return post('/system/smsRecord/send', data);
 	}
 };
 

@@ -51,6 +51,10 @@ public class Customer extends BaseEntity
 //    @Excel(name = "所属集团用户ID")
     private Long groupUserId;
 
+    /** 默认短信内容 */
+    @Excel(name = "默认短信内容")
+    private String defaultSmsContent;
+
     public void setId(Long id)
     {
         this.id = id;
@@ -141,6 +145,16 @@ public class Customer extends BaseEntity
         return groupUserId;
     }
 
+    public void setDefaultSmsContent(String defaultSmsContent)
+    {
+        this.defaultSmsContent = defaultSmsContent;
+    }
+
+    public String getDefaultSmsContent()
+    {
+        return defaultSmsContent;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -153,6 +167,7 @@ public class Customer extends BaseEntity
             .append("consumptionAmount", getConsumptionAmount())
             .append("userId", getUserId())
             .append("groupUserId", getGroupUserId())
+            .append("defaultSmsContent", getDefaultSmsContent())
             .append("remark", getRemark())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())

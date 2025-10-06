@@ -84,7 +84,7 @@ public class CustomerController extends BaseController
         // 数据权限控制：根据当前登录用户的角色过滤客户数据
         Long currentUserId = SecurityUtils.getUserId();
         boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
-        
+
         if (!isAdmin) {
             // 非超级管理员需要根据角色过滤数据
             customer = customerService.applyDataPermission(customer, currentUserId);
@@ -182,11 +182,11 @@ public class CustomerController extends BaseController
                         // 设置所属用户为当前登录用户
                         Long currentUserId = SecurityUtils.getUserId();
                         customer.setUserId(currentUserId);
-                        
+
                         // 设置所属集团用户（公司管理员）
                         Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
                         customer.setGroupUserId(groupUserId);
-                        
+
                         // 不存在相同姓名和批次号的客户，或者存在但标签不等于"未拨号"，新增客户
                         customerService.insertCustomer(customer);
                         successNum++;
@@ -215,7 +215,7 @@ public class CustomerController extends BaseController
     /**
      * 新增客户
      */
-    @PreAuthorize("@ss.hasPermi('system:customer:add')")
+//    @PreAuthorize("@ss.hasPermi('system:customer:add')")
     @Log(title = "客户", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody Customer customer)
@@ -223,11 +223,11 @@ public class CustomerController extends BaseController
         // 设置所属用户为当前登录用户
         Long currentUserId = SecurityUtils.getUserId();
         customer.setUserId(currentUserId);
-        
+
         // 设置所属集团用户（公司管理员）
         Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
         customer.setGroupUserId(groupUserId);
-        
+
         return toAjax(customerService.insertCustomer(customer));
     }
 

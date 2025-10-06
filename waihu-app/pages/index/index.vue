@@ -1,15 +1,20 @@
 <template>
 	<view class="container">
+		<!-- 测试按钮 -->
+		<view class="test-buttons">
+			<button class="test-btn" @click="testFloatingWindow">测试悬浮窗</button>
+		</view>
+		
 		<view class="task-stats">
-			<view class="stats-item">
+			<view class="stats-item" :class="{ 'stats-item-active': currentFilter === 'all' }" @click="filterTasks('all')">
 				<text class="stats-number">{{ taskStats.total }}</text>
 				<text class="stats-label">总任务</text>
 			</view>
-			<view class="stats-item">
+			<view class="stats-item" :class="{ 'stats-item-active': currentFilter === 'running' }" @click="filterTasks('running')">
 				<text class="stats-number">{{ taskStats.running }}</text>
 				<text class="stats-label">进行中</text>
 			</view>
-			<view class="stats-item">
+			<view class="stats-item" :class="{ 'stats-item-active': currentFilter === 'completed' }" @click="filterTasks('completed')">
 				<text class="stats-number">{{ taskStats.completed }}</text>
 				<text class="stats-label">已完成</text>
 			</view>
@@ -27,36 +32,38 @@
 				<text>加载中...</text>
 			</view>
 			
-			<view v-else-if="taskList.length === 0" class="empty">
+			<view v-else-if="filteredTaskList.length === 0" class="empty">
 				<text class="empty-icon">📋</text>
 				<text class="empty-text">暂无任务</text>
 			</view>
 			
 			<view v-else class="task-items">
-				<view v-for="task in taskList" :key="task.id" class="task-item" @click="sendingTasks.length === 0 && viewTaskDetail(task)">
-					<view class="task-header">
-						<view class="task-name-row">
-							<text class="task-name">{{ task.taskName }}</text>
-						<!-- 只有电话任务才显示打标签开关 -->
-						<view v-if="isPhoneTask(task.taskName)" class="tag-switch-wrapper" :class="{ 'tag-switch-disabled': sendingTasks.length > 0 }" @click.stop="sendingTasks.length === 0 && toggleTagging(task)">
-								<text class="tag-switch-label">打标签</text>
-								<view class="tag-switch" :class="{ 'tag-switch-on': task.enableTagging === '1' }">
-									<view class="tag-switch-handle"></view>
+				<view v-for="item in filteredTaskList" :key="item.itemType + '_' + item.id" class="task-item" @click="sendingTasks.length === 0 && handleItemClick(item)">
+					<!-- 任务项 -->
+					<template v-if="item.itemType === 'task'">
+						<view class="task-header">
+							<view class="task-name-row">
+								<text class="task-name">{{ item.taskName }}</text>
+							<!-- 只有电话任务才显示打标签开关 -->
+							<view v-if="isPhoneTask(item.taskName)" class="tag-switch-wrapper" :class="{ 'tag-switch-disabled': sendingTasks.length > 0 }" @click.stop="sendingTasks.length === 0 && toggleTagging(item)">
+									<text class="tag-switch-label">打标签</text>
+									<view class="tag-switch" :class="{ 'tag-switch-on': item.enableTagging === '1' }">
+										<view class="tag-switch-handle"></view>
+									</view>
 								</view>
 							</view>
-						</view>
-						<view class="header-actions">
-							<view class="task-status" :class="getStatusClass(task.taskStatus)">
-								<text>{{ getStatusText(task.taskStatus) }}</text>
-							</view>
+							<view class="header-actions">
+								<view class="task-status" :class="getStatusClass(item.taskStatus)">
+									<text>{{ getStatusText(item.taskStatus) }}</text>
+								</view>
 						<!-- 根据任务类型显示不同按钮 -->
-						<template v-if="isPhoneTask(task.taskName)">
-								<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(task)">
+						<template v-if="isPhoneTask(item.taskName)">
+								<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(item)">
 									一键拨号
 								</button>
 								<!-- 显示终止按钮（如果正在发送） -->
-								<template v-if="sendingTasks.includes(task.id)">
-									<button class="stop-btn" @click.stop="stopBatchSms(task.id)">
+								<template v-if="sendingTasks.includes(item.id)">
+									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
 										终止拨号
 									</button>
 								</template>
@@ -64,20 +71,20 @@
 								<view class="interval-setting">
 									<text class="interval-label">间隔</text>
 									<text class="interval-value">
-										{{ getIntervalDisplayText(task) }}
+										{{ getIntervalDisplayText(item) }}
 									</text>
-									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(task)">
+									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
 										编辑
 									</button>
 								</view>
 							</template>
-							<template v-else-if="isSmsTask(task.taskName)">
-								<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(task)">
+							<template v-else-if="isSmsTask(item.taskName)">
+								<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(item)">
 									批量短信
 								</button>
 								<!-- 显示终止按钮（如果正在发送） -->
-								<template v-if="sendingTasks.includes(task.id)">
-									<button class="stop-btn" @click.stop="stopBatchSms(task.id)">
+								<template v-if="sendingTasks.includes(item.id)">
+									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
 										终止短信
 									</button>
 								</template>
@@ -85,9 +92,9 @@
 								<view class="interval-setting">
 									<text class="interval-label">间隔</text>
 									<text class="interval-value">
-										{{ getIntervalDisplayText(task) }}
+										{{ getIntervalDisplayText(item) }}
 									</text>
-									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(task)">
+									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
 										编辑
 									</button>
 								</view>
@@ -98,22 +105,44 @@
 					<view class="task-info">
 						<view class="info-item">
 							<text class="info-label">号码数量</text>
-							<text class="info-value"  style="margin-left: 10rpx;">{{ task.customerCount || 0 }}</text>
+							<text class="info-value"  style="margin-left: 10rpx;">{{ item.customerCount || 0 }}</text>
 						</view>
-						<!-- <view class="info-item">
-							<text class="info-label">时间间隔</text>
-							<text class="info-value">{{ getIntervalDisplayText(task) }}</text>
-						</view> -->
-						<!-- 只有电话任务才显示打标签信息 -->
-						<!-- <view v-if="isPhoneTask(task.taskName)" class="info-item">
-							<text class="info-label">打标签</text>
-							<text class="info-value">{{ task.enableTagging === '1' ? '是' : '否' }}</text>
-						</view> -->
 					</view>
+					</template>
 					
-					<!-- <view class="task-footer">
-						<text class="create-time">创建时间：{{ formatTime(task.createTime) }}</text>
-					</view> -->
+					<!-- 一键请求项 -->
+					<template v-else-if="item.itemType === 'instantRequest'">
+						<view class="task-header">
+							<view class="task-name-row">
+								<text class="task-name">
+									{{ item.requestType === '1' ? '🔔 一键拨号' : '💬 一键短信' }}
+								</text>
+							</view>
+							<view class="header-actions">
+								<view class="task-status" :class="getInstantRequestStatusClass(item.status)">
+									<text>{{ getInstantRequestStatusText(item.status) }}</text>
+								</view>
+							</view>
+						</view>
+						
+						<view class="task-info">
+							<view class="info-item">
+								<text class="info-label">手机号</text>
+								<text class="info-value" style="margin-left: 10rpx;">{{ item.phone }}</text>
+							</view>
+							<view v-if="item.requestType === '2'" class="info-item">
+								<text class="info-label">短信内容</text>
+								<text class="info-value" style="margin-left: 10rpx;">{{ item.smsContent ? (item.smsContent.length > 10 ? item.smsContent.substring(0, 10) + '...' : item.smsContent) : '' }}</text>
+							</view>
+						</view>
+						
+						<view v-if="item.executeTime" class="task-footer">
+							<text class="create-time">执行时间：{{ formatTime(item.executeTime) }}</text>
+						</view>
+						<view v-else class="task-footer">
+							<text class="create-time">创建时间：{{ formatTime(item.createTime) }}</text>
+						</view>
+					</template>
 				</view>
 			</view>
 		</view>
@@ -223,18 +252,21 @@
 import { getTaskCustomerList } from '@/api/task.js';
 import callRecordApi from '@/api/callRecord.js';
 import smsRecordApi from '@/api/smsRecord.js';
+import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '@/api/instantRequest.js';
 		
 		export default {
 
 				data() {
 					return {
 					taskList: [],
+					instantRequestList: [], // 一键请求列表
 					loading: false,
 					taskStats: {
 						total: 0,
 						running: 0,
 						completed: 0
 					},
+					currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
 					sendingTasks: [], // 正在发送短信/拨号的任务ID列表
 					defaultInterval: 5, // 默认发送间隔（秒）
 					intervalEditorVisible: false, // 时间间隔编辑器是否可见
@@ -254,39 +286,105 @@ import smsRecordApi from '@/api/smsRecord.js';
 					currentTaskId: null, // 当前任务ID
 					floatingWindow: null, // 悬浮窗视图引用
 					windowManager: null, // WindowManager引用
+					instantRequestTimer: null, // 一键拨号/短信轮询定时器
+					isProcessingInstantRequest: false, // 是否正在处理一键请求
+				}
+			},
+			computed: {
+				// 过滤后的任务列表（包含任务和一键请求）
+				filteredTaskList() {
+					// 合并任务和一键请求
+					const allItems = [
+						...this.taskList.map(task => ({ ...task, itemType: 'task' })),
+						...this.instantRequestList.map(req => ({ ...req, itemType: 'instantRequest' }))
+					];
+					
+					if (this.currentFilter === 'all') {
+						return allItems;
+					} else if (this.currentFilter === 'running') {
+						return allItems.filter(item => {
+							if (item.itemType === 'task') {
+								return item.taskStatus === '2';
+							} else {
+								return item.status === '1'; // 处理中
+							}
+						});
+					} else if (this.currentFilter === 'completed') {
+						return allItems.filter(item => {
+							if (item.itemType === 'task') {
+								return item.taskStatus === '3';
+							} else {
+								return item.status === '2' || item.status === '3'; // 已完成或失败
+							}
+						});
+					}
+					return allItems;
 				}
 			},
 			onLoad() {
 				this.loadTaskList();
 				this.loadPhoneStatusTags();
 				this.loadUserDefinedTags();
+				// 启动一键请求轮询
+				this.startInstantRequestPolling();
 			},
 			onShow() {
 				// 页面显示时刷新数据并检查正在进行的通话
 				this.loadTaskList();
 				this.checkActiveCalls();
+				// 重新启动轮询
+				this.startInstantRequestPolling();
 			},
 			onHide() {
-				// 页面隐藏时保留所有任务
+				// 页面隐藏时保留所有任务，但停止轮询
+				this.stopInstantRequestPolling();
 			},
 			onUnload() {
-				// 页面卸载时清理任务
+				// 页面卸载时清理任务和轮询
 				this.sendingTasks = [];
+				this.stopInstantRequestPolling();
 			},
-			methods: {
-				
-				// 加载任务列表
-				async loadTaskList() {
-					this.loading = true;
-					try {
-						const response = await get('/system/task/list', {}, {
-							showLoading: false
-						});
-							
-						this.taskList = response.rows || [];
-						this.calculateStats();
+		methods: {
+			// 过滤任务列表
+			filterTasks(filterType) {
+				this.currentFilter = filterType;
+			},
+			
+			// 日期格式化函数 - 将 Date 对象格式化为 yyyy-MM-dd HH:mm:ss
+			formatDateTime(date) {
+				if (!date) return null;
+				const d = new Date(date);
+				const year = d.getFullYear();
+				const month = String(d.getMonth() + 1).padStart(2, '0');
+				const day = String(d.getDate()).padStart(2, '0');
+				const hours = String(d.getHours()).padStart(2, '0');
+				const minutes = String(d.getMinutes()).padStart(2, '0');
+				const seconds = String(d.getSeconds()).padStart(2, '0');
+				return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+			},
+			
+			// 截断错误消息 - 确保不超过数据库字段长度
+			truncateErrorMsg(errorMsg, maxLength = 2000) {
+				if (!errorMsg) return '';
+				if (errorMsg.length <= maxLength) return errorMsg;
+				return errorMsg.substring(0, maxLength - 3) + '...';
+			},
+			
+			// 加载任务列表
+			async loadTaskList() {
+				this.loading = true;
+				try {
+					// 并行加载任务和一键请求
+					const [taskResponse, instantResponse] = await Promise.all([
+						get('/system/task/list', {}, { showLoading: false }),
+						getInstantRequestList({ pageSize: 9999 })
+					]);
+						
+					this.taskList = taskResponse.rows || [];
+					this.instantRequestList = instantResponse.rows || [];
+					this.calculateStats();
 				} catch (error) {
-					console.error('加载任务列表失败:', error);
+					console.error('加载列表失败:', error);
 					uni.showToast({
 						title: error.message || '加载失败',
 						icon: 'none',
@@ -297,11 +395,22 @@ import smsRecordApi from '@/api/smsRecord.js';
 					}
 				},
 				
-				// 计算任务统计
+				// 计算任务统计（包含任务和一键请求）
 				calculateStats() {
-					this.taskStats.total = this.taskList.length;
-					this.taskStats.running = this.taskList.filter(task => task.taskStatus === '2').length;
-					this.taskStats.completed = this.taskList.filter(task => task.taskStatus === '3').length;
+					// 任务统计
+					const taskTotal = this.taskList.length;
+					const taskRunning = this.taskList.filter(task => task.taskStatus === '2').length;
+					const taskCompleted = this.taskList.filter(task => task.taskStatus === '3').length;
+					
+					// 一键请求统计
+					const requestTotal = this.instantRequestList.length;
+					const requestRunning = this.instantRequestList.filter(req => req.status === '1').length; // 处理中
+					const requestCompleted = this.instantRequestList.filter(req => req.status === '2' || req.status === '3').length; // 已完成或失败
+					
+					// 合并统计
+					this.taskStats.total = taskTotal + requestTotal;
+					this.taskStats.running = taskRunning + requestRunning;
+					this.taskStats.completed = taskCompleted + requestCompleted;
 				},
 				
 				// 获取状态样式类
@@ -339,11 +448,64 @@ import smsRecordApi from '@/api/smsRecord.js';
 					});
 				},
 				
+				// 处理列表项点击
+				handleItemClick(item) {
+					if (item.itemType === 'task') {
+						this.viewTaskDetail(item);
+					} else if (item.itemType === 'instantRequest') {
+						this.viewInstantRequestDetail(item);
+					}
+				},
+				
 				// 查看任务详情
 				viewTaskDetail(task) {
 					uni.navigateTo({
 						url: `/pages/taskDetail/taskDetail?taskId=${task.id}`
 					});
+				},
+				
+				// 查看一键请求详情
+				viewInstantRequestDetail(request) {
+					let detailText = `手机号：${request.phone}\n`;
+					detailText += `请求类型：${request.requestType === '1' ? '拨号' : '短信'}\n`;
+					if (request.requestType === '2' && request.smsContent) {
+						detailText += `短信内容：${request.smsContent}\n`;
+					}
+					detailText += `状态：${this.getInstantRequestStatusText(request.status)}\n`;
+					if (request.executeTime) {
+						detailText += `执行时间：${this.formatTime(request.executeTime)}\n`;
+					}
+					if (request.errorMsg) {
+						detailText += `错误信息：${request.errorMsg}`;
+					}
+					
+					uni.showModal({
+						title: '一键请求详情',
+						content: detailText,
+						showCancel: false
+					});
+				},
+				
+				// 获取一键请求状态样式类
+				getInstantRequestStatusClass(status) {
+					const statusMap = {
+						'0': 'status-pending',    // 待处理
+						'1': 'status-running',    // 处理中
+						'2': 'status-completed',  // 已完成
+						'3': 'status-cancelled'   // 失败
+					};
+					return statusMap[status] || 'status-pending';
+				},
+				
+				// 获取一键请求状态文本
+				getInstantRequestStatusText(status) {
+					const statusMap = {
+						'0': '待处理',
+						'1': '处理中',
+						'2': '已完成',
+						'3': '失败'
+					};
+					return statusMap[status] || '未知';
 				},
 				
 			// 开始任务自动拨号
@@ -1247,8 +1409,15 @@ import smsRecordApi from '@/api/smsRecord.js';
 							}
 							
 						const customer = customers[index];
-						// 使用任务中保存的短信内容，如果没有则使用默认内容
-						const smsContent = task.smsContent || '您的业务已处理完成，请及时查看。';
+						// 根据任务设置选择短信内容
+						let smsContent;
+						if (task.useDefaultSms === '1') {
+							// 使用客户的默认短信
+							smsContent = customer.defaultSmsContent || '您好，这是默认短信内容';
+						} else {
+							// 使用任务自定义的短信
+							smsContent = task.smsContent || '您的业务已处理完成，请及时查看。';
+						}
 						
 						// 创建短信记录对象
 						const smsRecord = {
@@ -1825,6 +1994,201 @@ import smsRecordApi from '@/api/smsRecord.js';
 				this.selectedTag = '已拨号';
 				this.tagSelectorVisible = true;
 			},
+			
+			// 启动一键请求轮询
+			startInstantRequestPolling() {
+				// 先清除可能存在的定时器
+				this.stopInstantRequestPolling();
+				
+				// 立即检查一次
+				this.checkInstantRequests();
+				
+				// 每3秒检查一次
+				this.instantRequestTimer = setInterval(() => {
+					this.checkInstantRequests();
+				}, 3000);
+				
+				console.log('一键请求轮询已启动');
+			},
+			
+			// 停止一键请求轮询
+			stopInstantRequestPolling() {
+				if (this.instantRequestTimer) {
+					clearInterval(this.instantRequestTimer);
+					this.instantRequestTimer = null;
+					console.log('一键请求轮询已停止');
+				}
+			},
+			
+			// 检查一键请求
+			async checkInstantRequests() {
+				// 如果正在处理请求，跳过本次检查
+				if (this.isProcessingInstantRequest) {
+					return;
+				}
+				
+				try {
+					const response = await getPendingRequests();
+					const requests = response.data || [];
+					
+					if (requests.length > 0) {
+						console.log('检测到一键请求:', requests);
+						// 处理第一个请求
+						await this.processInstantRequest(requests[0]);
+					}
+				} catch (error) {
+					console.error('检查一键请求失败:', error);
+				}
+			},
+			
+		// 处理一键请求
+		async processInstantRequest(request) {
+			this.isProcessingInstantRequest = true;
+			
+			try {
+				// 更新状态为处理中
+				await updateRequestStatus(request.id, {
+					status: '1', // 处理中
+					executeTime: this.formatDateTime(new Date())
+				});
+				
+				// 刷新列表显示处理中状态
+				this.loadTaskList();
+				
+				if (request.requestType === '1') {
+					// 拨号请求
+					await this.handleInstantCallRequest(request);
+				} else if (request.requestType === '2') {
+					// 短信请求
+					await this.handleInstantSmsRequest(request);
+				}
+				
+				// 更新状态为已完成
+				await updateRequestStatus(request.id, {
+					status: '2' // 已完成
+				});
+				
+				// 刷新列表显示已完成状态
+				this.loadTaskList();
+				
+			} catch (error) {
+				console.error('处理一键请求失败:', error);
+				// 更新状态为失败
+				try {
+					// 获取完整错误信息
+					let fullErrorMsg = error.message || '处理失败';
+					if (error.stack) {
+						fullErrorMsg = `${error.message}\n${error.stack}`;
+					}
+					
+					await updateRequestStatus(request.id, {
+						status: '3', // 失败
+						errorMsg: this.truncateErrorMsg(fullErrorMsg)
+					});
+					
+					// 刷新列表显示失败状态
+					this.loadTaskList();
+				} catch (updateError) {
+					console.error('更新请求状态失败:', updateError);
+				}
+			} finally {
+				this.isProcessingInstantRequest = false;
+			}
+		},
+			
+		// 处理一键拨号请求
+		async handleInstantCallRequest(request) {
+			return new Promise((resolve, reject) => {
+				console.log('接收到拨号请求，立即拨打:', request.phone);
+				
+				// 构造customer对象，用于makePhoneCallWithRecording
+				const customer = {
+					id: null, // 一键拨号没有客户ID
+					phone: request.phone,
+					customerName: '一键拨号', // 默认名称
+					batchNo: null,
+					tags: null,
+					consumptionAmount: null
+				};
+				
+				// 使用与批量拨打相同的方法，包含录音和通话记录功能
+				this.makePhoneCallWithRecording(customer, null, () => {
+					// 通话结束回调
+					console.log('一键拨号通话结束');
+					resolve();
+				}, null); // taskId和task参数传null，因为不需要间隔设置
+			});
+		},
+			
+			// 处理一键短信请求
+			async handleInstantSmsRequest(request) {
+				return new Promise((resolve, reject) => {
+					console.log('接收到短信请求，立即发送:', request.phone);
+					
+					// 显示正在发送提示
+					uni.showToast({
+						title: '正在发送短信...',
+						icon: 'loading',
+						duration: 2000
+					});
+					
+					// 使用组件的 sendSms 方法发送短信
+					this.sendSms(null, request.phone, request.smsContent, async (success) => {
+						if (success) {
+							console.log('短信发送成功:', request.phone);
+							
+							// 保存短信记录
+							try {
+								const smsRecord = {
+									taskId: null,
+									customerId: null,
+									customerName: '一键短信',
+									phone: request.phone,
+									content: request.smsContent,
+									status: '1', // 已发送
+									sendTime: new Date(),
+									batchNo: null,
+									tags: null,
+									consumptionAmount: null
+								};
+								
+								// 读取聊天历史记录
+								this.readSmsHistory(request.phone, async (chatHistoryJson, chatHistory) => {
+									if (chatHistoryJson) {
+										console.log(`读取到${request.phone}的聊天记录:`, chatHistory);
+										smsRecord.replyContent = chatHistoryJson;
+									}
+									
+									// 保存记录
+									try {
+										await smsRecordApi.createSmsRecord(smsRecord);
+										console.log('短信记录已保存');
+									} catch (error) {
+										console.error('保存短信记录失败:', error);
+									}
+								});
+							} catch (error) {
+								console.error('处理短信记录失败:', error);
+							}
+							
+							uni.showToast({
+								title: '短信发送成功',
+								icon: 'success',
+								duration: 2000
+							});
+							resolve();
+						} else {
+							console.error('短信发送失败:', request.phone);
+							uni.showToast({
+								title: '短信发送失败',
+								icon: 'none',
+								duration: 2000
+							});
+							reject(new Error('短信发送失败'));
+						}
+					});
+				});
+			},
 				
 				// 切换打标签开关
 				async toggleTagging(task) {
@@ -2161,6 +2525,9 @@ import smsRecordApi from '@/api/smsRecord.js';
 						if (plus.os.name === 'Android') {
 							console.log('🎈 显示悬浮窗:', customerName, phone);
 							
+							// 先关闭已有的悬浮窗
+							this.closeFloatingWindow();
+							
 							// 先检查悬浮窗权限
 							if (!this.checkFloatingWindowPermission()) {
 								console.warn('⚠️ 没有悬浮窗权限');
@@ -2169,66 +2536,126 @@ import smsRecordApi from '@/api/smsRecord.js';
 							}
 							
 							const main = plus.android.runtimeMainActivity();
-							const Context = plus.android.importClass('android.content.Context');
-							const WindowManager = plus.android.importClass('android.view.WindowManager');
-							const LayoutParams = plus.android.importClass('android.view.WindowManager$LayoutParams');
-							const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
-							const Gravity = plus.android.importClass('android.view.Gravity');
-							const Color = plus.android.importClass('android.graphics.Color');
-							const TextView = plus.android.importClass('android.widget.TextView');
-							const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
-							const Build = plus.android.importClass('android.os.Build');
 							
-							// 获取 WindowManager
-							this.windowManager = main.getSystemService(Context.WINDOW_SERVICE);
+							// 保存this引用
+							const self = this;
 							
-							// 创建悬浮窗布局
-							const layout = new LinearLayout(main);
-							layout.setOrientation(LinearLayout.VERTICAL);
-							layout.setBackgroundColor(Color.parseColor('#CC000000')); // 半透明黑色背景
-							layout.setPadding(40, 30, 40, 30);
+							// 在主线程中创建和显示悬浮窗
+							const runnable = plus.android.implements('java.lang.Runnable', {
+								run: function() {
+									try {
+										console.log('开始在主线程创建悬浮窗...');
+										
+										// 在run函数内部重新导入所有需要的类
+										const Context = plus.android.importClass('android.content.Context');
+										const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
+										const Gravity = plus.android.importClass('android.view.Gravity');
+										const Color = plus.android.importClass('android.graphics.Color');
+										const TextView = plus.android.importClass('android.widget.TextView');
+										const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
+										const Build = plus.android.importClass('android.os.Build');
+										const GradientDrawable = plus.android.importClass('android.graphics.drawable.GradientDrawable');
+										const Typeface = plus.android.importClass('android.graphics.Typeface');
+										
+										// 获取 WindowManager
+										const windowManager = main.getSystemService(Context.WINDOW_SERVICE);
+										
+										// 创建悬浮窗布局
+										const layout = new LinearLayout(main);
+										layout.setOrientation(LinearLayout.VERTICAL);
+										
+										// 创建圆角背景
+										const drawable = new GradientDrawable();
+										drawable.setColor(Color.parseColor('#DD000000')); // 更深的半透明黑色
+										drawable.setCornerRadius(30); // 圆角
+										layout.setBackground(drawable);
+										
+										// 转换dp到px
+										const density = main.getResources().getDisplayMetrics().density;
+										const padding = Math.floor(20 * density);
+										layout.setPadding(padding, padding, padding, padding);
+										
+										// 创建客户名称TextView
+										const nameText = new TextView(main);
+										nameText.setText('📞 ' + customerName);
+										nameText.setTextColor(Color.WHITE);
+										nameText.setTextSize(16);
+										nameText.setGravity(Gravity.CENTER);
+										layout.addView(nameText);
+										
+										// 创建电话号码TextView（使用padding代替margin）
+										const phoneText = new TextView(main);
+										phoneText.setText(phone);
+										phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
+										phoneText.setTextSize(18);
+										phoneText.setGravity(Gravity.CENTER);
+										phoneText.setTypeface(null, Typeface.BOLD);
+										
+										// 使用padding来实现间距效果
+										const margin = Math.floor(8 * density);
+										phoneText.setPadding(0, margin, 0, 0);
+										layout.addView(phoneText);
+										
+										// 使用newObject创建LayoutParams
+										console.log('开始创建 LayoutParams...');
+										
+										const WRAP_CONTENT = -2;
+										const TYPE_OVERLAY = Build.VERSION.SDK_INT >= 26 ? 2038 : 2002;
+										const FLAG_NOT_FOCUSABLE = 8;
+										const FLAG_NOT_TOUCH_MODAL = 32;
+										
+										// 使用 plus.android.newObject 创建对象
+										const params = plus.android.newObject('android.view.WindowManager$LayoutParams',
+											WRAP_CONTENT,
+											WRAP_CONTENT,
+											TYPE_OVERLAY,
+											FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL,
+											PixelFormat.TRANSLUCENT
+										);
+										
+										// 设置参数
+										params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+										params.y = Math.floor(100 * density);
+										
+										console.log('LayoutParams 创建成功');
+										
+										// 添加悬浮窗到屏幕
+										windowManager.addView(layout, params);
+										
+										// 保存引用
+										self.floatingWindow = layout;
+										self.windowManager = windowManager;
+										
+										console.log('✅ 悬浮窗显示成功');
+										
+										// 显示提示
+										uni.showToast({
+											title: '悬浮窗已显示',
+											icon: 'none',
+											duration: 1000
+										});
+									} catch (err) {
+										console.error('❌ 创建悬浮窗失败:', err);
+										console.error('错误详情:', err.stack);
+										uni.showToast({
+											title: '悬浮窗创建失败: ' + err.message,
+											icon: 'none',
+											duration: 2000
+										});
+									}
+								}
+							});
 							
-							// 创建客户名称TextView
-							const nameText = new TextView(main);
-							nameText.setText(customerName);
-							nameText.setTextColor(Color.WHITE);
-							nameText.setTextSize(18);
-							layout.addView(nameText);
-							
-							// 创建电话号码TextView
-							const phoneText = new TextView(main);
-							phoneText.setText(phone);
-							phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
-							phoneText.setTextSize(20);
-							phoneText.setTypeface(null, plus.android.importClass('android.graphics.Typeface').BOLD);
-							layout.addView(phoneText);
-							
-							// 设置悬浮窗参数
-							const params = new LayoutParams();
-							params.width = LayoutParams.WRAP_CONTENT;
-							params.height = LayoutParams.WRAP_CONTENT;
-							
-							// Android 8.0 及以上使用 TYPE_APPLICATION_OVERLAY
-							if (Build.VERSION.SDK_INT >= 26) {
-								params.type = LayoutParams.TYPE_APPLICATION_OVERLAY;
-							} else {
-								params.type = LayoutParams.TYPE_PHONE;
-							}
-							
-							params.flags = LayoutParams.FLAG_NOT_FOCUSABLE | LayoutParams.FLAG_NOT_TOUCH_MODAL;
-							params.format = PixelFormat.TRANSLUCENT;
-							params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-							params.y = 100; // 距离顶部100像素
-							
-							// 添加悬浮窗到屏幕
-							this.windowManager.addView(layout, params);
-							this.floatingWindow = layout;
-							
-							console.log('✅ 悬浮窗显示成功');
+							main.runOnUiThread(runnable);
 						}
 						// #endif
 					} catch (error) {
 						console.error('❌ 显示悬浮窗失败:', error);
+						uni.showToast({
+							title: '悬浮窗显示失败: ' + error.message,
+							icon: 'none',
+							duration: 2000
+						});
 					}
 				},
 				
@@ -2238,10 +2665,27 @@ import smsRecordApi from '@/api/smsRecord.js';
 						// #ifdef APP-PLUS
 						if (plus.os.name === 'Android' && this.floatingWindow && this.windowManager) {
 							console.log('🎈 关闭悬浮窗');
-							this.windowManager.removeView(this.floatingWindow);
+							
+							const main = plus.android.runtimeMainActivity();
+							const floatingWindow = this.floatingWindow;
+							const windowManager = this.windowManager;
+							
+							// 在主线程中移除悬浮窗
+							const runnable = plus.android.implements('java.lang.Runnable', {
+								run: function() {
+									try {
+										windowManager.removeView(floatingWindow);
+										console.log('✅ 悬浮窗已关闭');
+									} catch (err) {
+										console.error('❌ 移除悬浮窗失败:', err);
+									}
+								}
+							});
+							
+							main.runOnUiThread(runnable);
+							
 							this.floatingWindow = null;
 							this.windowManager = null;
-							console.log('✅ 悬浮窗已关闭');
 						}
 						// #endif
 					} catch (error) {
@@ -2302,6 +2746,17 @@ import smsRecordApi from '@/api/smsRecord.js';
 					} catch (error) {
 						console.error('请求悬浮窗权限失败:', error);
 					}
+				},
+				
+				// 测试悬浮窗
+				testFloatingWindow() {
+					console.log('测试悬浮窗按钮被点击');
+					this.showFloatingWindow('测试客户', '13800138000');
+					
+					// 5秒后自动关闭
+					setTimeout(() => {
+						this.closeFloatingWindow();
+					}, 5000);
 				}
 			}
 		}
@@ -2312,6 +2767,28 @@ import smsRecordApi from '@/api/smsRecord.js';
 		background-color: #f2f2f7;
 		min-height: 100vh;
 		padding-bottom: 40rpx;
+	}
+	
+	/* 测试按钮区域 */
+	.test-buttons {
+		padding: 20rpx 32rpx 0;
+	}
+	
+	.test-btn {
+		background-color: #FF9500;
+		color: #ffffff;
+		padding: 16rpx 32rpx;
+		border-radius: 16rpx;
+		font-size: 28rpx;
+		font-weight: 600;
+		border: none;
+		width: 100%;
+		box-shadow: 0 4rpx 12rpx rgba(255, 149, 0, 0.3);
+	}
+	
+	.test-btn:active {
+		transform: scale(0.98);
+		opacity: 0.9;
 	}
 	
 	/* 统计卡片 - iOS卡片风格 */
@@ -2333,6 +2810,19 @@ import smsRecordApi from '@/api/smsRecord.js';
 		flex: 1;
 		text-align: center;
 		position: relative;
+		cursor: pointer;
+		transition: all 0.3s ease;
+		padding: 8rpx;
+		border-radius: 16rpx;
+	}
+	
+	.stats-item:active {
+		transform: scale(0.95);
+	}
+	
+	.stats-item-active {
+		background: linear-gradient(135deg, #007AFF15, #007AFF25);
+		box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.2);
 	}
 	
 	.stats-item:not(:last-child)::after {
@@ -2353,6 +2843,13 @@ import smsRecordApi from '@/api/smsRecord.js';
 		margin-bottom: 8rpx;
 		letter-spacing: -1rpx;
 		text-shadow: 0 1rpx 2rpx rgba(0, 122, 255, 0.2);
+		transition: all 0.3s ease;
+	}
+	
+	.stats-item-active .stats-number {
+		color: #007AFF;
+		transform: scale(1.05);
+		text-shadow: 0 2rpx 4rpx rgba(0, 122, 255, 0.3);
 	}
 	
 	.stats-label {
@@ -2360,6 +2857,12 @@ import smsRecordApi from '@/api/smsRecord.js';
 		color: #8e8e93;
 		display: block;
 		font-weight: 500;
+		transition: all 0.3s ease;
+	}
+	
+	.stats-item-active .stats-label {
+		color: #007AFF;
+		font-weight: 600;
 	}
 	
 	/* 任务列表区域 */
@@ -2601,12 +3104,14 @@ import smsRecordApi from '@/api/smsRecord.js';
 	
 	.task-footer {
 		margin-top: 8rpx;
+		display: block;
 	}
 	
 	.create-time {
 		font-size: 24rpx;
 		color: #8e8e93;
 		font-weight: 400;
+		display: block;
 	}
 	
 	/* 头部操作区域 */

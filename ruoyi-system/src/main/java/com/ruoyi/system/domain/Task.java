@@ -50,6 +50,10 @@ public class Task extends BaseEntity
     @Excel(name = "短信内容")
     private String smsContent;
 
+    /** 是否使用默认短信（0=自定义统一短信 1=使用客户默认短信） */
+    @Excel(name = "是否使用默认短信", readConverterExp = "0=自定义统一短信,1=使用客户默认短信")
+    private String useDefaultSms;
+
     /** 客户数量（用于列表展示） */
     private Integer customerCount;
 
@@ -153,6 +157,16 @@ public class Task extends BaseEntity
         return smsContent;
     }
 
+    public void setUseDefaultSms(String useDefaultSms)
+    {
+        this.useDefaultSms = useDefaultSms;
+    }
+
+    public String getUseDefaultSms()
+    {
+        return useDefaultSms;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -165,6 +179,7 @@ public class Task extends BaseEntity
             .append("type", getType())
             .append("enableTagging", getEnableTagging())
             .append("smsContent", getSmsContent())
+            .append("useDefaultSms", getUseDefaultSms())
             .append("createTime", getCreateTime())
             .toString();
     }

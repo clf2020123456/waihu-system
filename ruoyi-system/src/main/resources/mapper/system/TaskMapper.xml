@@ -12,16 +12,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="randomInterval"    column="random_interval"    />
         <result property="enableTagging"    column="enable_tagging"    />
         <result property="smsContent"    column="sms_content"    />
+        <result property="useDefaultSms"    column="use_default_sms"    />
         <result property="customerCount"    column="customer_count"    />
         <result property="createTime"    column="create_time"    />
     </resultMap>
 
     <sql id="selectTaskVo">
-        select id, create_user_id, task_name, task_status, random_interval, enable_tagging, sms_content, create_time from task
+        select id, create_user_id, task_name, task_status, random_interval, enable_tagging, sms_content, use_default_sms, create_time from task
     </sql>
 
     <select id="selectTaskList" parameterType="Task" resultMap="TaskResult">
-        select t.id, t.create_user_id, t.task_name, t.task_status, t.random_interval, t.enable_tagging, t.sms_content, t.create_time,
+        select t.id, t.create_user_id, t.task_name, t.task_status, t.random_interval, t.enable_tagging, t.sms_content, t.use_default_sms, t.create_time,
                COALESCE(COUNT(tcr.id), 0) as customer_count
         from task t
         left join task_customer_relation tcr on t.id = tcr.task_id
@@ -31,7 +32,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="taskStatus != null  and taskStatus != ''"> and t.task_status = #{taskStatus}</if>
             <if test="randomInterval != null "> and t.random_interval = #{randomInterval}</if>
         </where>
-        group by t.id, t.create_user_id, t.task_name, t.task_status, t.random_interval, t.enable_tagging, t.sms_content, t.create_time
+        group by t.id, t.create_user_id, t.task_name, t.task_status, t.random_interval, t.enable_tagging, t.sms_content, t.use_default_sms, t.create_time
         order by t.create_time desc
     </select>
 
@@ -49,6 +50,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="randomInterval != null">random_interval,</if>
             <if test="enableTagging != null and enableTagging != ''">enable_tagging,</if>
             <if test="smsContent != null and smsContent != ''">sms_content,</if>
+            <if test="useDefaultSms != null and useDefaultSms != ''">use_default_sms,</if>
             <if test="createTime != null">create_time,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
@@ -58,6 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="randomInterval != null">#{randomInterval},</if>
             <if test="enableTagging != null and enableTagging != ''">#{enableTagging},</if>
             <if test="smsContent != null and smsContent != ''">#{smsContent},</if>
+            <if test="useDefaultSms != null and useDefaultSms != ''">#{useDefaultSms},</if>
             <if test="createTime != null">#{createTime},</if>
          </trim>
     </insert>
@@ -71,6 +74,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="randomInterval != null">random_interval = #{randomInterval},</if>
             <if test="enableTagging != null and enableTagging != ''">enable_tagging = #{enableTagging},</if>
             <if test="smsContent != null">sms_content = #{smsContent},</if>
+            <if test="useDefaultSms != null">use_default_sms = #{useDefaultSms},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
         </trim>
         where id = #{id}

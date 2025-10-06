@@ -2518,30 +2518,41 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					return bestMatch;
 				},
 				
-				// 显示悬浮窗
-				showFloatingWindow(customerName, phone) {
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android') {
-							console.log('🎈 显示悬浮窗:', customerName, phone);
-							
-							// 先关闭已有的悬浮窗
-							this.closeFloatingWindow();
-							
-							// 先检查悬浮窗权限
-							if (!this.checkFloatingWindowPermission()) {
-								console.warn('⚠️ 没有悬浮窗权限');
-								this.requestFloatingWindowPermission();
-								return;
-							}
-							
-							const main = plus.android.runtimeMainActivity();
-							
-							// 保存this引用
-							const self = this;
-							
-							// 在主线程中创建和显示悬浮窗
-							const runnable = plus.android.implements('java.lang.Runnable', {
+			// 显示悬浮窗
+			showFloatingWindow(customerName, phone) {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						console.log('🎈 显示悬浮窗:', customerName, phone);
+						
+						// 先检查Android环境是否完整
+						if (!this.checkAndroidEnvironment()) {
+							console.error('❌ Android环境不完整，无法使用悬浮窗功能');
+							uni.showToast({
+								title: '当前环境不支持悬浮窗功能',
+								icon: 'none',
+								duration: 2000
+							});
+							return;
+						}
+						
+						// 先关闭已有的悬浮窗
+						this.closeFloatingWindow();
+						
+						// 检查悬浮窗权限
+						if (!this.checkFloatingWindowPermission()) {
+							console.warn('⚠️ 没有悬浮窗权限');
+							this.requestFloatingWindowPermission();
+							return;
+						}
+						
+						const main = plus.android.runtimeMainActivity();
+						
+						// 保存this引用
+						const self = this;
+						
+						// 在主线程中创建和显示悬浮窗
+						const runnable = plus.android.implements('java.lang.Runnable', {
 								run: function() {
 									try {
 										console.log('开始在主线程创建悬浮窗...');
@@ -2570,8 +2581,8 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 										drawable.setCornerRadius(30); // 圆角
 										layout.setBackground(drawable);
 										
-										// 转换dp到px
-										const density = main.getResources().getDisplayMetrics().density;
+										// 获取屏幕密度并设置padding
+										const density = self.getScreenDensity();
 										const padding = Math.floor(20 * density);
 										layout.setPadding(padding, padding, padding, padding);
 										
@@ -2619,8 +2630,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 										
 										console.log('LayoutParams 创建成功');
 										
-										// 添加悬浮窗到屏幕
-										windowManager.addView(layout, params);
+										// 添加悬浮窗到屏幕 - 使用 plus.android.invoke
+										console.log('准备添加悬浮窗到屏幕...');
+										plus.android.invoke(windowManager, 'addView', layout, params);
 										
 										// 保存引用
 										self.floatingWindow = layout;
@@ -2646,7 +2658,26 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 								}
 							});
 							
-							main.runOnUiThread(runnable);
+							// 安全地运行在主线程
+							try {
+								if (main && main.runOnUiThread) {
+									main.runOnUiThread(runnable);
+								} else {
+									console.error('❌ 无法在主线程运行悬浮窗创建任务');
+									uni.showToast({
+										title: '悬浮窗功能不可用',
+										icon: 'none',
+										duration: 2000
+									});
+								}
+							} catch (e) {
+								console.error('❌ 运行悬浮窗创建任务失败:', e);
+								uni.showToast({
+									title: '悬浮窗创建失败',
+									icon: 'none',
+									duration: 2000
+								});
+							}
 						}
 						// #endif
 					} catch (error) {
@@ -2674,7 +2705,8 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 							const runnable = plus.android.implements('java.lang.Runnable', {
 								run: function() {
 									try {
-										windowManager.removeView(floatingWindow);
+										// 使用 plus.android.invoke 调用 removeView
+										plus.android.invoke(windowManager, 'removeView', floatingWindow);
 										console.log('✅ 悬浮窗已关闭');
 									} catch (err) {
 										console.error('❌ 移除悬浮窗失败:', err);
@@ -2682,7 +2714,16 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 								}
 							});
 							
-							main.runOnUiThread(runnable);
+							// 安全地运行在主线程
+							try {
+								if (main && main.runOnUiThread) {
+									main.runOnUiThread(runnable);
+								} else {
+									console.error('❌ 无法在主线程运行悬浮窗关闭任务');
+								}
+							} catch (e) {
+								console.error('❌ 运行悬浮窗关闭任务失败:', e);
+							}
 							
 							this.floatingWindow = null;
 							this.windowManager = null;
@@ -2691,6 +2732,90 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					} catch (error) {
 						console.error('❌ 关闭悬浮窗失败:', error);
 					}
+				},
+				
+				// 检查Android环境是否完整可用
+				checkAndroidEnvironment() {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const main = plus.android.runtimeMainActivity();
+							if (!main) {
+								console.error('❌ 无法获取Android主活动');
+								return false;
+							}
+							
+							// 检查关键方法是否可用
+							if (!main.getSystemService || !main.runOnUiThread) {
+								console.error('❌ Android主活动缺少必要的方法');
+								return false;
+							}
+							
+							console.log('✅ Android环境检查通过');
+							return true;
+						}
+						// #endif
+					} catch (error) {
+						console.error('❌ 检查Android环境失败:', error);
+					}
+					return false;
+				},
+				
+				// 安全获取屏幕密度
+				getScreenDensity() {
+					let density = 2.0; // 默认密度值（适用于大多数设备）
+					
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const main = plus.android.runtimeMainActivity();
+							if (!main) {
+								return density;
+							}
+							
+							// 方法1: 尝试通过Resources获取
+							try {
+								const resources = main.getResources();
+								if (resources) {
+									// 使用invoke方法调用getDisplayMetrics
+									const displayMetrics = plus.android.invoke(resources, 'getDisplayMetrics');
+									if (displayMetrics) {
+										const densityValue = plus.android.getAttribute(displayMetrics, 'density');
+										if (densityValue && densityValue > 0) {
+											density = densityValue;
+											console.log('✅ 通过Resources获取屏幕密度:', density);
+											return density;
+										}
+									}
+								}
+							} catch (e) {
+								console.warn('⚠️ 方法1获取密度失败:', e.message);
+							}
+							
+							// 方法2: 尝试通过DisplayMetrics类直接获取
+							try {
+								const DisplayMetrics = plus.android.importClass('android.util.DisplayMetrics');
+								const displayMetrics = new DisplayMetrics();
+								const windowManager = main.getSystemService(plus.android.importClass('android.content.Context').WINDOW_SERVICE);
+								const display = plus.android.invoke(windowManager, 'getDefaultDisplay');
+								plus.android.invoke(display, 'getMetrics', displayMetrics);
+								const densityValue = plus.android.getAttribute(displayMetrics, 'density');
+								if (densityValue && densityValue > 0) {
+									density = densityValue;
+									console.log('✅ 通过DisplayMetrics获取屏幕密度:', density);
+									return density;
+								}
+							} catch (e) {
+								console.warn('⚠️ 方法2获取密度失败:', e.message);
+							}
+						}
+						// #endif
+					} catch (error) {
+						console.error('❌ 获取屏幕密度失败，使用默认值:', error);
+					}
+					
+					console.log('⚠️ 使用默认屏幕密度:', density);
+					return density;
 				},
 				
 				// 检查悬浮窗权限

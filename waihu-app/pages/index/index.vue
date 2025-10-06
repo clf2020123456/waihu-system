@@ -252,6 +252,8 @@ import smsRecordApi from '@/api/smsRecord.js';
 					userDefinedTags: [], // 用户自定义标签列表
 					pendingCallNext: null, // 待执行的下一个拨号回调
 					currentTaskId: null, // 当前任务ID
+					floatingWindow: null, // 悬浮窗视图引用
+					windowManager: null, // WindowManager引用
 				}
 			},
 			onLoad() {
@@ -516,13 +518,27 @@ import smsRecordApi from '@/api/smsRecord.js';
 						batchNo: customer.batchNo || null,
 						tags: customer.tags || null,
 						consumptionAmount: customer.consumptionAmount,
-						recordingStarted: false  // 标记录音是否已启动
+						recordingStarted: false,  // 标记录音是否已启动
+						callStartTime: Date.now(),  // 记录通话开始时间戳
+						callStartTimeDate: new Date()  // 记录完整时间对象
 					};
 					console.log('consumptionAmount', callRecord.consumptionAmount);
+					console.log('通话开始时间:', new Date(callRecord.callStartTime).toLocaleString());
+					
+					// 显示悬浮窗
+					this.showFloatingWindow(customer.customerName || '未知客户', customer.phone);
+					
 					// 使用plus.device.dial进行拨号（Android App端）
 					try {
 						plus.device.dial(customer.phone, false); // false表示打开拨号界面
 						console.log(`拨打电话成功: ${customer.phone}`);
+						
+						// 显示提示：引导用户点击系统录音按钮
+						uni.showToast({
+							title: '请在通话界面点击录音按钮',
+							icon: 'none',
+							duration: 3000
+						});
 						
 						// 不在这里启动录音，等检测到通话开始后再启动
 						// 开始监听通话状态
@@ -531,12 +547,20 @@ import smsRecordApi from '@/api/smsRecord.js';
 							console.log('consumptionAmount', callRecord.consumptionAmount);
 							this.saveCallRecord(callRecord);
 							console.log("通话结束，保存记录");
+							
+							// 关闭悬浮窗
+							this.closeFloatingWindow();
+							
 							onCallEnd();
 						}, customer, taskId, task);
 						
 					} catch (error) {
 						console.error(`拨打电话失败(${customer.phone}):`, error);
 						this.saveCallRecord(callRecord);
+						
+						// 关闭悬浮窗
+						this.closeFloatingWindow();
+						
 						onCallEnd();
 					}
 				},
@@ -824,13 +848,18 @@ import smsRecordApi from '@/api/smsRecord.js';
 						// 计算通话时长
 						const elapsed = Date.now() - startTime;
 						callRecord.callDuration = Math.floor(elapsed / 1000);
+						callRecord.callEndTime = Date.now();  // 记录通话结束时间
 							
 						// 显示超时提示
 						uni.showToast({
-							title: `通话超时，继续下一个号码`,
+							title: `通话超时，正在查找录音...`,
 							icon: 'none',
-							duration: 1000
+							duration: 1500
 						});
+						
+						// 延迟3秒后查找系统录音文件
+						setTimeout(async () => {
+							await this.searchCallRecordingFile(callRecord);
 							
 							// 检查是否需要打标签
 							if (task && task.enableTagging === '1') {
@@ -842,6 +871,7 @@ import smsRecordApi from '@/api/smsRecord.js';
 									onCallEnd();
 								}, 100);
 							}
+						}, 3000); // 延迟3秒等待系统保存录音文件
 						}
 					}, this.callTimeout); // 使用配置的超时时间
 					
@@ -864,9 +894,9 @@ import smsRecordApi from '@/api/smsRecord.js';
 							});
 						}
 						
-						// 如果状态为空闲(0)或错误(-1)，认为通话结束
-						if (status === 0 || status === -1) {
-							if (isCallActive) {
+					// 如果状态为空闲(0)或错误(-1)，认为通话结束
+					if (status === 0 || status === -1) {
+						if (isCallActive) {
 						console.log('检测到通话结束，提前继续下一个号码');
 						clearInterval(statusTimer);
 						clearTimeout(timeoutTimer);
@@ -880,13 +910,18 @@ import smsRecordApi from '@/api/smsRecord.js';
 						// 计算通话时长
 						const elapsed = Date.now() - startTime;
 						callRecord.callDuration = Math.floor(elapsed / 1000);
+						callRecord.callEndTime = Date.now();  // 记录通话结束时间
 							
 						// 显示通话结束提示
 						uni.showToast({
-							title: `通话结束，继续下一个号码`,
+							title: `通话结束，正在查找录音...`,
 							icon: 'success',
-							duration: 1000
+							duration: 1500
 						});
+						
+						// 延迟3秒后查找系统录音文件
+						setTimeout(async () => {
+							await this.searchCallRecordingFile(callRecord);
 							
 							// 检查是否需要打标签
 							if (task && task.enableTagging === '1') {
@@ -898,6 +933,7 @@ import smsRecordApi from '@/api/smsRecord.js';
 									onCallEnd();
 								}, 100);
 							}
+						}, 3000); // 延迟3秒等待系统保存录音文件
 								}
 							}
 						});
@@ -1680,6 +1716,11 @@ import smsRecordApi from '@/api/smsRecord.js';
 					const task = this.taskList.find(t => t.id === taskId);
 					const taskType = task && task.taskName.includes('短信') ? '短信' : '拨号';
 					
+					// 如果是拨号任务，关闭悬浮窗
+					if (taskType === '拨号') {
+						this.closeFloatingWindow();
+					}
+					
 					// 提示已终止
 					uni.showToast({
 						title: `已终止${taskType}`,
@@ -1811,6 +1852,455 @@ import smsRecordApi from '@/api/smsRecord.js';
 							title: '操作失败',
 							icon: 'none'
 						});
+					}
+				},
+				
+				// 请求存储权限
+				async requestStoragePermission() {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const main = plus.android.runtimeMainActivity();
+							const PackageManager = plus.android.importClass('android.content.pm.PackageManager');
+							const Build = plus.android.importClass('android.os.Build');
+							
+							// Android 13+ (API 33+) 需要 READ_MEDIA_AUDIO
+							// Android 6-12 需要 READ_EXTERNAL_STORAGE
+							let permission = 'android.permission.READ_EXTERNAL_STORAGE';
+							if (Build.VERSION.SDK_INT >= 33) {
+								permission = 'android.permission.READ_MEDIA_AUDIO';
+							}
+							
+							const result = main.checkSelfPermission(permission);
+							
+							if (result !== PackageManager.PERMISSION_GRANTED) {
+								console.log('请求存储权限:', permission);
+								main.requestPermissions([permission], 1002);
+								
+								// 等待权限结果
+								return new Promise((resolve) => {
+									setTimeout(() => {
+										const newResult = main.checkSelfPermission(permission);
+										if (newResult === PackageManager.PERMISSION_GRANTED) {
+											console.log('✅ 存储权限已授予');
+											resolve(true);
+										} else {
+											console.log('❌ 存储权限被拒绝');
+											resolve(false);
+										}
+									}, 1000);
+								});
+							} else {
+								console.log('✅ 已有存储权限');
+								return true;
+							}
+						}
+						// #endif
+						return true;
+					} catch (error) {
+						console.error('请求存储权限失败:', error);
+						return false;
+					}
+				},
+				
+				// 搜索系统录音文件
+				async searchCallRecordingFile(callRecord) {
+					try {
+						console.log('🔍 开始搜索系统录音文件...');
+						console.log('通话信息:', {
+							phone: callRecord.phone,
+							startTime: new Date(callRecord.callStartTime).toLocaleString(),
+							endTime: callRecord.callEndTime ? new Date(callRecord.callEndTime).toLocaleString() : '未知',
+							duration: callRecord.callDuration + '秒'
+						});
+						
+						// 先请求存储权限
+						const hasPermission = await this.requestStoragePermission();
+						if (!hasPermission) {
+							console.warn('⚠️ 没有存储权限，无法搜索录音文件');
+							uni.showToast({
+								title: '需要存储权限才能获取录音',
+								icon: 'none',
+								duration: 2000
+							});
+							return;
+						}
+						
+						// 使用 MediaStore 查询录音文件
+						const recordingFile = await this.queryMediaStoreForRecording(callRecord);
+						
+						if (recordingFile) {
+							console.log('✅ 找到录音文件:', recordingFile.path);
+							console.log('文件信息:', {
+								大小: (recordingFile.size / 1024).toFixed(2) + 'KB',
+								时长: recordingFile.duration + '秒',
+								创建时间: new Date(recordingFile.dateAdded * 1000).toLocaleString()
+							});
+							
+							// 将文件路径保存到 callRecord
+							callRecord.callRecordingUrl = recordingFile.path;
+							callRecord.systemRecordingFound = true;
+							
+							uni.showToast({
+								title: '找到录音文件',
+								icon: 'success',
+								duration: 1500
+							});
+						} else {
+							console.warn('⚠️ 未找到匹配的录音文件');
+							callRecord.systemRecordingFound = false;
+							
+							// 如果之前用 MediaRecorder 录了音，使用那个文件
+							if (!callRecord.callRecordingUrl) {
+								uni.showToast({
+									title: '未找到录音文件',
+									icon: 'none',
+									duration: 1500
+								});
+							}
+						}
+					} catch (error) {
+						console.error('❌ 搜索录音文件失败:', error);
+					}
+				},
+				
+				// 使用 MediaStore 查询录音文件
+				async queryMediaStoreForRecording(callRecord) {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const main = plus.android.runtimeMainActivity();
+							const Uri = plus.android.importClass('android.net.Uri');
+							const MediaStore = plus.android.importClass('android.provider.MediaStore');
+							const contentResolver = main.getContentResolver();
+							
+							// 查询 MediaStore 的音频媒体库
+							const uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+							
+							// 查询的列
+							const projection = [
+								MediaStore.Audio.Media._ID,
+								MediaStore.Audio.Media.DATA,  // 文件路径
+								MediaStore.Audio.Media.DISPLAY_NAME,  // 文件名
+								MediaStore.Audio.Media.SIZE,  // 文件大小
+								MediaStore.Audio.Media.DURATION,  // 时长（毫秒）
+								MediaStore.Audio.Media.DATE_ADDED,  // 添加时间（秒）
+								MediaStore.Audio.Media.MIME_TYPE  // 文件类型
+							];
+							
+							// 查询条件：文件添加时间在通话开始前30秒到通话结束后60秒之间
+							const startTimeSec = Math.floor((callRecord.callStartTime - 30000) / 1000);
+							const endTimeSec = Math.floor(((callRecord.callEndTime || Date.now()) + 60000) / 1000);
+							
+							const selection = MediaStore.Audio.Media.DATE_ADDED + ' >= ? AND ' + 
+											  MediaStore.Audio.Media.DATE_ADDED + ' <= ?';
+							const selectionArgs = [String(startTimeSec), String(endTimeSec)];
+							
+							// 按添加时间倒序排序
+							const sortOrder = MediaStore.Audio.Media.DATE_ADDED + ' DESC';
+							
+							console.log('📊 MediaStore 查询条件:', {
+								时间范围: `${new Date(startTimeSec * 1000).toLocaleString()} ~ ${new Date(endTimeSec * 1000).toLocaleString()}`
+							});
+							
+							// 执行查询
+							const cursor = plus.android.invoke(
+								contentResolver, 
+								'query', 
+								uri, 
+								projection, 
+								selection, 
+								selectionArgs, 
+								sortOrder
+							);
+							
+							const candidateFiles = [];
+							
+							if (cursor) {
+								// 遍历查询结果
+								while (plus.android.invoke(cursor, 'moveToNext')) {
+									try {
+										const idIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media._ID);
+										const dataIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.DATA);
+										const nameIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.DISPLAY_NAME);
+										const sizeIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.SIZE);
+										const durationIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.DURATION);
+										const dateIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.DATE_ADDED);
+										const mimeIndex = plus.android.invoke(cursor, 'getColumnIndex', MediaStore.Audio.Media.MIME_TYPE);
+										
+										const id = plus.android.invoke(cursor, 'getLong', idIndex);
+										const path = plus.android.invoke(cursor, 'getString', dataIndex);
+										const name = plus.android.invoke(cursor, 'getString', nameIndex);
+										const size = plus.android.invoke(cursor, 'getLong', sizeIndex);
+										const duration = plus.android.invoke(cursor, 'getLong', durationIndex); // 毫秒
+										const dateAdded = plus.android.invoke(cursor, 'getLong', dateIndex); // 秒
+										const mimeType = plus.android.invoke(cursor, 'getString', mimeIndex);
+										
+										// 过滤：只查找音频文件，且文件大小 > 0
+										if (size > 0 && mimeType && mimeType.startsWith('audio/')) {
+											candidateFiles.push({
+												id,
+												path,
+												name,
+												size,
+												duration: Math.floor(duration / 1000), // 转为秒
+												dateAdded,
+												mimeType
+											});
+										}
+									} catch (e) {
+										console.error('读取MediaStore记录失败:', e);
+									}
+								}
+								
+								plus.android.invoke(cursor, 'close');
+							}
+							
+							console.log(`📁 找到 ${candidateFiles.length} 个候选录音文件`);
+							
+							// 如果没有找到任何文件
+							if (candidateFiles.length === 0) {
+								return null;
+							}
+							
+							// 匹配最佳录音文件
+							const bestMatch = this.findBestMatchingRecording(candidateFiles, callRecord);
+							
+							return bestMatch;
+						}
+						// #endif
+						
+						return null;
+					} catch (error) {
+						console.error('MediaStore 查询失败:', error);
+						return null;
+					}
+				},
+				
+				// 从候选文件中找到最匹配的录音
+				findBestMatchingRecording(candidateFiles, callRecord) {
+					if (candidateFiles.length === 0) return null;
+					
+					console.log('🎯 开始匹配最佳录音文件...');
+					
+					// 为每个文件计算匹配分数
+					const scoredFiles = candidateFiles.map(file => {
+						let score = 0;
+						
+						// 1. 文件名包含电话号码（最高优先级）+50分
+						const phoneNumber = callRecord.phone;
+						const last4Digits = phoneNumber.slice(-4);
+						if (file.name.includes(phoneNumber) || file.name.includes(last4Digits)) {
+							score += 50;
+							console.log(`  ✓ 文件名包含号码: ${file.name} (+50分)`);
+						}
+						
+						// 2. 文件路径包含 "call" 或 "CallRecord" 等关键词 +30分
+						const pathLower = file.path.toLowerCase();
+						if (pathLower.includes('call') || pathLower.includes('record')) {
+							score += 30;
+							console.log(`  ✓ 路径包含通话关键词: ${file.path} (+30分)`);
+						}
+						
+						// 3. 录音时长匹配（误差在10秒内）+40分
+						if (callRecord.callDuration > 0 && file.duration > 0) {
+							const durationDiff = Math.abs(file.duration - callRecord.callDuration);
+							if (durationDiff <= 10) {
+								score += 40;
+								console.log(`  ✓ 时长匹配: 文件${file.duration}秒 vs 通话${callRecord.callDuration}秒 (+40分)`);
+							} else if (durationDiff <= 30) {
+								score += 20;
+								console.log(`  ~ 时长接近: 相差${durationDiff}秒 (+20分)`);
+							}
+						}
+						
+						// 4. 文件创建时间越接近通话开始时间，分数越高（最多+30分）
+						const callStartSec = Math.floor(callRecord.callStartTime / 1000);
+						const timeDiff = Math.abs(file.dateAdded - callStartSec);
+						if (timeDiff <= 10) {
+							score += 30;
+							console.log(`  ✓ 时间非常接近: 相差${timeDiff}秒 (+30分)`);
+						} else if (timeDiff <= 30) {
+							score += 20;
+							console.log(`  ~ 时间接近: 相差${timeDiff}秒 (+20分)`);
+						} else if (timeDiff <= 60) {
+							score += 10;
+							console.log(`  ~ 时间较接近: 相差${timeDiff}秒 (+10分)`);
+						}
+						
+						// 5. 文件大小合理（大于10KB）+10分
+						if (file.size > 10240) {
+							score += 10;
+						}
+						
+						console.log(`  📊 ${file.name} 总分: ${score}`);
+						
+						return { ...file, score };
+					});
+					
+					// 按分数排序，选择分数最高的
+					scoredFiles.sort((a, b) => b.score - a.score);
+					
+					const bestMatch = scoredFiles[0];
+					
+					// 如果最高分数太低（< 40分），认为没有找到合适的文件
+					if (bestMatch.score < 40) {
+						console.warn('⚠️ 最佳匹配分数太低，可能不是通话录音');
+						return null;
+					}
+					
+					console.log(`✅ 最佳匹配: ${bestMatch.name} (分数: ${bestMatch.score})`);
+					
+					return bestMatch;
+				},
+				
+				// 显示悬浮窗
+				showFloatingWindow(customerName, phone) {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							console.log('🎈 显示悬浮窗:', customerName, phone);
+							
+							// 先检查悬浮窗权限
+							if (!this.checkFloatingWindowPermission()) {
+								console.warn('⚠️ 没有悬浮窗权限');
+								this.requestFloatingWindowPermission();
+								return;
+							}
+							
+							const main = plus.android.runtimeMainActivity();
+							const Context = plus.android.importClass('android.content.Context');
+							const WindowManager = plus.android.importClass('android.view.WindowManager');
+							const LayoutParams = plus.android.importClass('android.view.WindowManager$LayoutParams');
+							const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
+							const Gravity = plus.android.importClass('android.view.Gravity');
+							const Color = plus.android.importClass('android.graphics.Color');
+							const TextView = plus.android.importClass('android.widget.TextView');
+							const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
+							const Build = plus.android.importClass('android.os.Build');
+							
+							// 获取 WindowManager
+							this.windowManager = main.getSystemService(Context.WINDOW_SERVICE);
+							
+							// 创建悬浮窗布局
+							const layout = new LinearLayout(main);
+							layout.setOrientation(LinearLayout.VERTICAL);
+							layout.setBackgroundColor(Color.parseColor('#CC000000')); // 半透明黑色背景
+							layout.setPadding(40, 30, 40, 30);
+							
+							// 创建客户名称TextView
+							const nameText = new TextView(main);
+							nameText.setText(customerName);
+							nameText.setTextColor(Color.WHITE);
+							nameText.setTextSize(18);
+							layout.addView(nameText);
+							
+							// 创建电话号码TextView
+							const phoneText = new TextView(main);
+							phoneText.setText(phone);
+							phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
+							phoneText.setTextSize(20);
+							phoneText.setTypeface(null, plus.android.importClass('android.graphics.Typeface').BOLD);
+							layout.addView(phoneText);
+							
+							// 设置悬浮窗参数
+							const params = new LayoutParams();
+							params.width = LayoutParams.WRAP_CONTENT;
+							params.height = LayoutParams.WRAP_CONTENT;
+							
+							// Android 8.0 及以上使用 TYPE_APPLICATION_OVERLAY
+							if (Build.VERSION.SDK_INT >= 26) {
+								params.type = LayoutParams.TYPE_APPLICATION_OVERLAY;
+							} else {
+								params.type = LayoutParams.TYPE_PHONE;
+							}
+							
+							params.flags = LayoutParams.FLAG_NOT_FOCUSABLE | LayoutParams.FLAG_NOT_TOUCH_MODAL;
+							params.format = PixelFormat.TRANSLUCENT;
+							params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+							params.y = 100; // 距离顶部100像素
+							
+							// 添加悬浮窗到屏幕
+							this.windowManager.addView(layout, params);
+							this.floatingWindow = layout;
+							
+							console.log('✅ 悬浮窗显示成功');
+						}
+						// #endif
+					} catch (error) {
+						console.error('❌ 显示悬浮窗失败:', error);
+					}
+				},
+				
+				// 关闭悬浮窗
+				closeFloatingWindow() {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android' && this.floatingWindow && this.windowManager) {
+							console.log('🎈 关闭悬浮窗');
+							this.windowManager.removeView(this.floatingWindow);
+							this.floatingWindow = null;
+							this.windowManager = null;
+							console.log('✅ 悬浮窗已关闭');
+						}
+						// #endif
+					} catch (error) {
+						console.error('❌ 关闭悬浮窗失败:', error);
+					}
+				},
+				
+				// 检查悬浮窗权限
+				checkFloatingWindowPermission() {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const Build = plus.android.importClass('android.os.Build');
+							
+							// Android 6.0 及以上需要检查权限
+							if (Build.VERSION.SDK_INT >= 23) {
+								const Settings = plus.android.importClass('android.provider.Settings');
+								const main = plus.android.runtimeMainActivity();
+								return Settings.canDrawOverlays(main);
+							}
+							return true;
+						}
+						// #endif
+					} catch (error) {
+						console.error('检查悬浮窗权限失败:', error);
+					}
+					return false;
+				},
+				
+				// 请求悬浮窗权限
+				requestFloatingWindowPermission() {
+					try {
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android') {
+							const Build = plus.android.importClass('android.os.Build');
+							
+							if (Build.VERSION.SDK_INT >= 23) {
+								uni.showModal({
+									title: '需要悬浮窗权限',
+									content: '显示拨号信息需要悬浮窗权限，请在设置中开启',
+									success: (res) => {
+										if (res.confirm) {
+											// 跳转到悬浮窗权限设置页面
+											const Intent = plus.android.importClass('android.content.Intent');
+											const Settings = plus.android.importClass('android.provider.Settings');
+											const Uri = plus.android.importClass('android.net.Uri');
+											const main = plus.android.runtimeMainActivity();
+											
+											const intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+											intent.setData(Uri.parse('package:' + main.getPackageName()));
+											main.startActivity(intent);
+										}
+									}
+								});
+							}
+						}
+						// #endif
+					} catch (error) {
+						console.error('请求悬浮窗权限失败:', error);
 					}
 				}
 			}

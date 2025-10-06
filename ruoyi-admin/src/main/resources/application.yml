@@ -49,7 +49,7 @@ user:
 oem:
   validate:
     # OEM系统验证接口地址（用于登录时验证系统是否可用）
-    url: http://localhost:8089
+    url: http://111.23.151.15:81/prod-api
 
 # Spring配置
 spring:

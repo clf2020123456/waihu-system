@@ -74,9 +74,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, 
 		u.company_user_id, u.sub_admin_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
 		cu.nick_name as company_user_name, sau.nick_name as sub_admin_user_name, pu.nick_name as parent_user_name,
-		d.dept_name, d.leader 
+		d.dept_name, d.leader,
+		r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
 		from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
+		left join sys_user_role ur on u.user_id = ur.user_id
+		left join sys_role r on r.role_id = ur.role_id
 		left join sys_user cu on u.company_user_id = cu.user_id
 		left join sys_user sau on u.sub_admin_user_id = sau.user_id
 		left join sys_user pu on u.parent_user_id = pu.user_id

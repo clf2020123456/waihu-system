@@ -43,6 +43,7 @@ public class InstantRequestController extends BaseController
     public TableDataInfo list(InstantRequest instantRequest)
     {
         startPage();
+        instantRequest.setUserId(SecurityUtils.getUserId());
         List<InstantRequest> list = instantRequestService.selectInstantRequestList(instantRequest);
         return getDataTable(list);
     }

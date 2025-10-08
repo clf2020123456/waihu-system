@@ -1,8 +1,20 @@
 <template>
 	<view class="container">
-		<!-- 悬浮关闭按钮 - 只在悬浮窗存在时显示 -->
-		<view v-if="floatingWindow" class="floating-close-btn" @click="closeFloatingWindow">
-			<text class="close-text">✕</text>
+		<!-- App内悬浮窗 - 只在需要时显示 -->
+		<view v-if="floatingWindowVisible" class="app-floating-window">
+			<view class="floating-close-btn-top" @click="closeFloatingWindow">
+				<text class="close-text">✕</text>
+			</view>
+			<view class="floating-content">
+				<text class="floating-customer-name">📞 {{ floatingData.customerName }}</text>
+				<text class="floating-phone">{{ floatingData.phone }}</text>
+				<text v-if="floatingData.consumptionAmount !== null && floatingData.consumptionAmount !== undefined" class="floating-amount">
+					💰 消费金额: ¥{{ floatingData.consumptionAmount }}
+				</text>
+				<text v-if="floatingData.remark" class="floating-remark">
+					📝 备注: {{ floatingData.remark }}
+				</text>
+			</view>
 		</view>
 		
 		<view class="task-stats">
@@ -56,11 +68,11 @@
 								<view class="task-status" :class="getStatusClass(item.taskStatus)">
 									<text>{{ getStatusText(item.taskStatus) }}</text>
 								</view>
-						<!-- 根据任务类型显示不同按钮 -->
-						<template v-if="isPhoneTask(item.taskName)">
-								<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(item)">
-									一键拨号
-								</button>
+					<!-- 根据任务类型显示不同按钮 -->
+					<template v-if="isPhoneTask(item.taskName)">
+							<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(item)">
+								{{ isBatchTask(item) ? '批量拨号' : '单个拨号' }}
+							</button>
 								<!-- 显示终止按钮（如果正在发送） -->
 								<template v-if="sendingTasks.includes(item.id)">
 									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
@@ -78,10 +90,10 @@
 									</button>
 								</view>
 							</template>
-							<template v-else-if="isSmsTask(item.taskName)">
-								<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(item)">
-									批量短信
-								</button>
+					<template v-else-if="isSmsTask(item.taskName)">
+							<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(item)">
+								{{ isBatchTask(item) ? '批量短信' : '单个短信' }}
+							</button>
 								<!-- 显示终止按钮（如果正在发送） -->
 								<template v-if="sendingTasks.includes(item.id)">
 									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
@@ -143,6 +155,32 @@
 							<text class="create-time">创建时间：{{ formatTime(item.createTime) }}</text>
 						</view>
 					</template>
+				</view>
+			</view>
+			
+			<!-- 分页控件 -->
+			<view v-if="!loading && filteredTaskList.length > 0" class="pagination">
+				<view class="pagination-info">
+					<text class="page-info-text">共 {{ taskTotal + instantTotal }} 条</text>
+				</view>
+				<view class="pagination-buttons">
+					<button 
+						class="page-btn" 
+						:class="{ 'page-btn-disabled': taskPageNum === 1 && instantPageNum === 1 }"
+						:disabled="taskPageNum === 1 && instantPageNum === 1"
+						@click="taskPageNum > 1 ? taskPrevPage() : instantPrevPage()"
+					>
+						上一页
+					</button>
+					<text class="page-number">{{ Math.max(taskPageNum, instantPageNum) }}</text>
+					<button 
+						class="page-btn" 
+						:class="{ 'page-btn-disabled': taskPageNum >= Math.ceil(taskTotal / taskPageSize) && instantPageNum >= Math.ceil(instantTotal / instantPageSize) }"
+						:disabled="taskPageNum >= Math.ceil(taskTotal / taskPageSize) && instantPageNum >= Math.ceil(instantTotal / instantPageSize)"
+						@click="taskPageNum < Math.ceil(taskTotal / taskPageSize) ? taskNextPage() : instantNextPage()"
+					>
+						下一页
+					</button>
 				</view>
 			</view>
 		</view>
@@ -239,15 +277,10 @@
 					</view>
 				</view>
 			</view>
-		<view class="tag-selector-footer">
-			<view class="dialog-btn cancel-btn" @click="skipTagging">跳过</view>
-			<view class="dialog-btn confirm-btn" @click="confirmTagSelection">确定</view>
-		</view>
-		<!-- 关闭悬浮窗按钮 -->
-		<view v-if="floatingWindow" class="close-floating-btn" @click="closeFloatingWindow">
-			<text class="close-icon">✕</text>
-			<text class="close-label">关闭悬浮窗</text>
-		</view>
+			<view class="tag-selector-footer">
+				<view class="dialog-btn cancel-btn" @click="skipTagging">跳过</view>
+				<view class="dialog-btn confirm-btn" @click="confirmTagSelection">确定</view>
+			</view>
 		</view>
 	</view>
 </template>
@@ -261,41 +294,53 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 		
 		export default {
 
-				data() {
-					return {
-					taskList: [],
-					instantRequestList: [], // 一键请求列表
-					loading: false,
-					taskStats: {
-						total: 0,
-						running: 0,
-						completed: 0
-					},
-					currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
-					sendingTasks: [], // 正在发送短信/拨号的任务ID列表
-					defaultInterval: 5, // 默认发送间隔（秒）
-					intervalEditorVisible: false, // 时间间隔编辑器是否可见
-					currentEditTask: null, // 当前正在编辑的任务
-					intervalType: 'fixed', // 间隔类型：'fixed' 或 'random'
-					fixedInterval: 5, // 固定间隔时间
-					randomMin: 1, // 随机间隔最小值
-					randomMax: 5, // 随机间隔最大值
-					callTimeout: 300000, // 通话超时时间（5分钟）
-					tagSelectorVisible: false, // 标签选择器是否可见
-					currentCustomer: null, // 当前正在打标签的客户
-					currentCallRecord: null, // 当前通话记录
+			data() {
+				return {
+				taskList: [],
+				instantRequestList: [], // 一键请求列表
+				loading: false,
+				taskStats: {
+					total: 0,
+					running: 0,
+					completed: 0
+				},
+				currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
+				sendingTasks: [], // 正在发送短信/拨号的任务ID列表
+				defaultInterval: 5, // 默认发送间隔（秒）
+				intervalEditorVisible: false, // 时间间隔编辑器是否可见
+				currentEditTask: null, // 当前正在编辑的任务
+				intervalType: 'fixed', // 间隔类型：'fixed' 或 'random'
+				fixedInterval: 5, // 固定间隔时间
+				randomMin: 1, // 随机间隔最小值
+				randomMax: 5, // 随机间隔最大值
+				callTimeout: 300000, // 通话超时时间（5分钟）
+				tagSelectorVisible: false, // 标签选择器是否可见
+				currentCustomer: null, // 当前正在打标签的客户
+				currentCallRecord: null, // 当前通话记录
 				selectedTag: '', // 当前选择的标签
 				phoneStatusTags: [], // 电话状态标签列表
 				userDefinedTags: [], // 用户自定义标签列表
 				pendingCallNext: null, // 待执行的下一个拨号回调
 				currentTaskId: null, // 当前任务ID
-				floatingWindow: null, // 悬浮窗视图引用
-				windowManager: null, // WindowManager引用
-				floatingParams: null, // 悬浮窗参数引用（用于拖动）
-					instantRequestTimer: null, // 一键拨号/短信轮询定时器
-					isProcessingInstantRequest: false, // 是否正在处理一键请求
-				}
-			},
+				// App内悬浮窗相关
+				floatingWindowVisible: false, // 悬浮窗是否可见
+				floatingData: { // 悬浮窗显示的数据
+					customerName: '',
+					phone: '',
+					consumptionAmount: null,
+					remark: ''
+				},
+				instantRequestTimer: null, // 一键拨号/短信轮询定时器
+				isProcessingInstantRequest: false, // 是否正在处理一键请求
+				// 分页相关
+				taskPageNum: 1, // 任务列表当前页
+				taskPageSize: 10, // 任务列表每页数量
+				taskTotal: 0, // 任务列表总数
+				instantPageNum: 1, // 一键请求当前页
+				instantPageSize: 10, // 一键请求每页数量
+				instantTotal: 0, // 一键请求总数
+			}
+		},
 			computed: {
 				// 过滤后的任务列表（包含任务和一键请求）
 				filteredTaskList() {
@@ -380,14 +425,22 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 			async loadTaskList() {
 				this.loading = true;
 				try {
-					// 并行加载任务和一键请求
+					// 并行加载任务和一键请求（支持分页）
 					const [taskResponse, instantResponse] = await Promise.all([
-						get('/system/task/list', {}, { showLoading: false }),
-						getInstantRequestList({ pageSize: 9999 })
+						get('/system/task/list', {
+							pageNum: this.taskPageNum,
+							pageSize: this.taskPageSize
+						}, { showLoading: false }),
+						getInstantRequestList({ 
+							pageNum: this.instantPageNum,
+							pageSize: this.instantPageSize 
+						})
 					]);
 						
 					this.taskList = taskResponse.rows || [];
+					this.taskTotal = taskResponse.total || 0;
 					this.instantRequestList = instantResponse.rows || [];
+					this.instantTotal = instantResponse.total || 0;
 					this.calculateStats();
 				} catch (error) {
 					console.error('加载列表失败:', error);
@@ -401,23 +454,23 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					}
 				},
 				
-				// 计算任务统计（包含任务和一键请求）
-				calculateStats() {
-					// 任务统计
-					const taskTotal = this.taskList.length;
-					const taskRunning = this.taskList.filter(task => task.taskStatus === '2').length;
-					const taskCompleted = this.taskList.filter(task => task.taskStatus === '3').length;
-					
-					// 一键请求统计
-					const requestTotal = this.instantRequestList.length;
-					const requestRunning = this.instantRequestList.filter(req => req.status === '1').length; // 处理中
-					const requestCompleted = this.instantRequestList.filter(req => req.status === '2' || req.status === '3').length; // 已完成或失败
-					
-					// 合并统计
-					this.taskStats.total = taskTotal + requestTotal;
-					this.taskStats.running = taskRunning + requestRunning;
-					this.taskStats.completed = taskCompleted + requestCompleted;
-				},
+			// 计算任务统计（包含任务和一键请求）
+			calculateStats() {
+				// 任务统计 - 使用total而不是length（因为有分页）
+				const taskTotal = this.taskTotal || 0;
+				const taskRunning = this.taskList.filter(task => task.taskStatus === '2').length;
+				const taskCompleted = this.taskList.filter(task => task.taskStatus === '3').length;
+				
+				// 一键请求统计
+				const requestTotal = this.instantTotal || 0;
+				const requestRunning = this.instantRequestList.filter(req => req.status === '1').length; // 处理中
+				const requestCompleted = this.instantRequestList.filter(req => req.status === '2' || req.status === '3').length; // 已完成或失败
+				
+				// 合并统计 - 注意：running和completed只统计当前页，total显示全部
+				this.taskStats.total = taskTotal + requestTotal;
+				this.taskStats.running = taskRunning + requestRunning;
+				this.taskStats.completed = taskCompleted + requestCompleted;
+			},
 				
 				// 获取状态样式类
 				getStatusClass(status) {
@@ -454,14 +507,54 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					});
 				},
 				
-				// 处理列表项点击
-				handleItemClick(item) {
-					if (item.itemType === 'task') {
-						this.viewTaskDetail(item);
-					} else if (item.itemType === 'instantRequest') {
-						this.viewInstantRequestDetail(item);
-					}
-				},
+		// 处理列表项点击
+		handleItemClick(item) {
+			if (item.itemType === 'task') {
+				this.viewTaskDetail(item);
+			} else if (item.itemType === 'instantRequest') {
+				this.viewInstantRequestDetail(item);
+			}
+		},
+		
+		// 任务列表上一页
+		taskPrevPage() {
+			if (this.taskPageNum > 1) {
+				this.taskPageNum--;
+				this.loadTaskList();
+			}
+		},
+		
+		// 任务列表下一页
+		taskNextPage() {
+			const maxPage = Math.ceil(this.taskTotal / this.taskPageSize);
+			if (this.taskPageNum < maxPage) {
+				this.taskPageNum++;
+				this.loadTaskList();
+			}
+		},
+		
+		// 一键请求上一页
+		instantPrevPage() {
+			if (this.instantPageNum > 1) {
+				this.instantPageNum--;
+				this.loadTaskList();
+			}
+		},
+		
+		// 一键请求下一页
+		instantNextPage() {
+			const maxPage = Math.ceil(this.instantTotal / this.instantPageSize);
+			if (this.instantPageNum < maxPage) {
+				this.instantPageNum++;
+				this.loadTaskList();
+			}
+		},
+		
+		// 判断是否为批量任务（根据客户数量判断）
+		isBatchTask(item) {
+			// 如果客户数量大于1，认为是批量任务
+			return item.customerCount && item.customerCount > 1;
+		},
 				
 				// 查看任务详情
 				viewTaskDetail(task) {
@@ -514,63 +607,65 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					return statusMap[status] || '未知';
 				},
 				
-			// 开始任务自动拨号
-			async startTaskAutoCall(task) {
-				try {
-					// 获取任务关联的客户列表
-					const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
-					const customers = customerResponse.rows || [];
-						
-					if (customers.length === 0) {
-						uni.showToast({
-							title: '暂无客户数据',
-							icon: 'none',
-							duration: 1000
-						});
-						return;
-					}
-						
-					// 过滤出有效的手机号码
-					const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
-					console.log("有效号码",validCustomers);
-					if (validCustomers.length === 0) {
-						uni.showToast({
-							title: '暂无有效的手机号码',
-							icon: 'none',
-							duration: 1000
-						});
-						return;
-					}
-							
-					// 更新任务状态为进行中（2）
-					await put('/system/task', {
-						id: task.id,
-						taskStatus: '2'
-					});
-					task.taskStatus = '2';
-					this.calculateStats(); // 更新统计数据
+		// 开始任务自动拨号
+		async startTaskAutoCall(task) {
+			try {
+				// 获取任务关联的客户列表
+				const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
+				const customers = customerResponse.rows || [];
 					
-						// 添加到发送任务列表
-						this.sendingTasks.push(task.id);
-							
-					// 提示开始拨打
+				if (customers.length === 0) {
 					uni.showToast({
-						title: `开始拨打(${validCustomers.length}个号码)`,
+						title: '暂无客户数据',
 						icon: 'none',
 						duration: 1000
 					});
-						
-					// 开始自动拨号，传入整个任务对象以获取正确的间隔设置
-					this.startAutoCall(validCustomers, task.id, task);
-				} catch (error) {
-					console.error('获取客户列表失败:', error);
-					uni.showToast({
-						title: error.message || '获取客户列表失败',
-						icon: 'none',
-						duration: 1000
-					});
+					return;
 				}
-			},
+					
+				// 过滤出有效的手机号码
+				const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
+				console.log("有效号码",validCustomers);
+				if (validCustomers.length === 0) {
+					uni.showToast({
+						title: '暂无有效的手机号码',
+						icon: 'none',
+						duration: 1000
+					});
+					return;
+				}
+						
+				// 更新任务状态为进行中（2）
+				await put('/system/task', {
+					id: task.id,
+					taskStatus: '2'
+				});
+				task.taskStatus = '2';
+				this.calculateStats(); // 更新统计数据
+				
+					// 添加到发送任务列表
+					this.sendingTasks.push(task.id);
+						
+				// 根据数量判断是批量还是单个，显示不同提示
+				const isBatch = validCustomers.length > 1;
+				const actionText = isBatch ? '批量拨打' : '拨打';
+				uni.showToast({
+					title: `开始${actionText}(${validCustomers.length}个号码)`,
+					icon: 'none',
+					duration: 1000
+				});
+					
+				// 开始自动拨号，传入整个任务对象以获取正确的间隔设置
+				this.startAutoCall(validCustomers, task.id, task);
+			} catch (error) {
+				console.error('获取客户列表失败:', error);
+				uni.showToast({
+					title: error.message || '获取客户列表失败',
+					icon: 'none',
+					duration: 1000
+				});
+			}
+		},
 				
 				// 自动拨号功能
 				startAutoCall(customers, taskId, task) {
@@ -1744,63 +1839,65 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					});
 				},
 				
-				// 直接发送批量短信
-				async sendBatchSmsDirect(task) {
-					try {
-						// 获取任务关联的客户列表
-						const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
-						const customers = customerResponse.rows || [];
-						
-						if (customers.length === 0) {
-							uni.showToast({
-								title: '暂无客户数据',
-								icon: 'none',
-								duration: 1000
-							});
-							return;
-						}
-						
-						// 过滤出有效的手机号码
-						const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
-						
-						if (validCustomers.length === 0) {
-							uni.showToast({
-								title: '暂无有效的手机号码',
-								icon: 'none',
-								duration: 1000
-							});
-							return;
-						}
-						
-						// 更新任务状态为进行中（2）
-						await put('/system/task', {
-							id: task.id,
-							taskStatus: '2'
-						});
-						task.taskStatus = '2';
-						this.calculateStats(); // 更新统计数据
-						
-						// 添加到发送任务列表
-						this.sendingTasks.push(task.id);
-						
-						// 提示开始发送
+			// 直接发送批量短信
+			async sendBatchSmsDirect(task) {
+				try {
+					// 获取任务关联的客户列表
+					const customerResponse = await getTaskCustomerList(task.id, {pageSize: 9999});
+					const customers = customerResponse.rows || [];
+					
+					if (customers.length === 0) {
 						uni.showToast({
-							title: `开始发送(${validCustomers.length}条)`,
+							title: '暂无客户数据',
 							icon: 'none',
 							duration: 1000
 						});
-						
-						// 创建发送队列
-						this.sendSmsQueue(validCustomers, task.id, task);
-					} catch (error) {
-						console.error('获取客户列表失败:', error);
-						uni.showToast({
-							title: error.message || '获取客户列表失败',
-							icon: 'none',
-							duration: 1000
-						});
+						return;
 					}
-				},
+					
+					// 过滤出有效的手机号码
+					const validCustomers = customers.filter(c => c.phone && /^1[3-9]\d{9}$/.test(c.phone));
+					
+					if (validCustomers.length === 0) {
+						uni.showToast({
+							title: '暂无有效的手机号码',
+							icon: 'none',
+							duration: 1000
+						});
+						return;
+					}
+					
+					// 更新任务状态为进行中（2）
+					await put('/system/task', {
+						id: task.id,
+						taskStatus: '2'
+					});
+					task.taskStatus = '2';
+					this.calculateStats(); // 更新统计数据
+					
+					// 添加到发送任务列表
+					this.sendingTasks.push(task.id);
+					
+					// 根据数量判断是批量还是单个，显示不同提示
+					const isBatch = validCustomers.length > 1;
+					const actionText = isBatch ? '批量发送' : '发送';
+					uni.showToast({
+						title: `开始${actionText}(${validCustomers.length}条)`,
+						icon: 'none',
+						duration: 1000
+					});
+					
+					// 创建发送队列
+					this.sendSmsQueue(validCustomers, task.id, task);
+				} catch (error) {
+					console.error('获取客户列表失败:', error);
+					uni.showToast({
+						title: error.message || '获取客户列表失败',
+						icon: 'none',
+						duration: 1000
+					});
+				}
+			},
 				
 
 				
@@ -2196,34 +2293,40 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 				});
 			},
 				
-				// 切换打标签开关
-				async toggleTagging(task) {
-					try {
-						const newValue = task.enableTagging === '1' ? '0' : '1';
-						
-						// 更新任务的打标签开关
-						await put('/system/task', {
-							id: task.id,
-							enableTagging: newValue
-						});
-						
-						// 更新本地数据
-						task.enableTagging = newValue;
-						
-						// 提示
-						uni.showToast({
-							title: newValue === '1' ? '已开启打标签' : '已关闭打标签',
-							icon: 'success',
-							duration: 1500
-						});
-					} catch (error) {
-						console.error('切换打标签开关失败:', error);
-						uni.showToast({
-							title: '操作失败',
-							icon: 'none'
-						});
+			// 切换打标签开关
+			async toggleTagging(task) {
+				try {
+					const newValue = task.enableTagging === '1' ? '0' : '1';
+					
+					// 更新任务的打标签开关
+					await put('/system/task', {
+						id: task.id,
+						enableTagging: newValue
+					});
+					
+					// 找到 taskList 中对应的任务并更新（确保数据源被更新）
+					const originalTask = this.taskList.find(t => t.id === task.id);
+					if (originalTask) {
+						originalTask.enableTagging = newValue;
 					}
-				},
+					
+					// 同时更新传入的task对象
+					task.enableTagging = newValue;
+					
+					// 提示
+					uni.showToast({
+						title: newValue === '1' ? '已开启打标签' : '已关闭打标签',
+						icon: 'success',
+						duration: 1500
+					});
+				} catch (error) {
+					console.error('切换打标签开关失败:', error);
+					uni.showToast({
+						title: '操作失败',
+						icon: 'none'
+					});
+				}
+			},
 				
 				// 请求存储权限
 				async requestStoragePermission() {
@@ -2322,11 +2425,11 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 							
 							// 如果之前用 MediaRecorder 录了音，使用那个文件
 							if (!callRecord.callRecordingUrl) {
-								uni.showToast({
-									title: '未找到录音文件',
-									icon: 'none',
-									duration: 1500
-								});
+								// uni.showToast({
+								// 	title: '未找到录音文件',
+								// 	icon: 'none',
+								// 	duration: 1500
+								// });
 							}
 						}
 					} catch (error) {
@@ -2524,446 +2627,30 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					return bestMatch;
 				},
 				
-			// 显示悬浮窗
+			// 显示悬浮窗（App内悬浮窗）
 			showFloatingWindow(customerName, phone, consumptionAmount, remark) {
-				try {
-					// #ifdef APP-PLUS
-					if (plus.os.name === 'Android') {
-						console.log('🎈 显示悬浮窗:', customerName, phone, '消费金额:', consumptionAmount);
-						
-						// 先检查Android环境是否完整
-						if (!this.checkAndroidEnvironment()) {
-							console.error('❌ Android环境不完整，无法使用悬浮窗功能');
-							uni.showToast({
-								title: '当前环境不支持悬浮窗功能',
-								icon: 'none',
-								duration: 2000
-							});
-							return;
-						}
-						
-						// 先关闭已有的悬浮窗
-						this.closeFloatingWindow();
-						
-						// 检查悬浮窗权限
-						if (!this.checkFloatingWindowPermission()) {
-							console.warn('⚠️ 没有悬浮窗权限');
-							this.requestFloatingWindowPermission();
-							return;
-						}
-						
-						const main = plus.android.runtimeMainActivity();
-						
-					// 保存this引用和参数
-					const self = this;
-					const _customerName = customerName;
-					const _phone = phone;
-					const _consumptionAmount = consumptionAmount;
-					const _remark = remark;
-					
-					// 在主线程中创建和显示悬浮窗
-					const runnable = plus.android.implements('java.lang.Runnable', {
-							run: function() {
-								try {
-									console.log('开始在主线程创建悬浮窗...');
-									console.log('参数:', _customerName, _phone, _consumptionAmount, _remark);
-									
-							// 在run函数内部重新导入所有需要的类
-							const Context = plus.android.importClass('android.content.Context');
-								const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
-								const Gravity = plus.android.importClass('android.view.Gravity');
-								const Color = plus.android.importClass('android.graphics.Color');
-								const TextView = plus.android.importClass('android.widget.TextView');
-								const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
-								const Build = plus.android.importClass('android.os.Build');
-								const GradientDrawable = plus.android.importClass('android.graphics.drawable.GradientDrawable');
-								const Typeface = plus.android.importClass('android.graphics.Typeface');
-								const ViewOnClickListener = plus.android.importClass('android.view.View$OnClickListener');
-								const ViewOnTouchListener = plus.android.importClass('android.view.View$OnTouchListener');
-								const MotionEvent = plus.android.importClass('android.view.MotionEvent');
-									
-									// 获取 WindowManager
-									const windowManager = main.getSystemService(Context.WINDOW_SERVICE);
-									
-									// 创建悬浮窗主布局（垂直布局）
-									const layout = new LinearLayout(main);
-									layout.setOrientation(LinearLayout.VERTICAL);
-									
-								// 创建圆角背景
-								const drawable = new GradientDrawable();
-								drawable.setColor(Color.parseColor('#88000000')); // 半透明黑色（约53%不透明）
-								drawable.setCornerRadius(30); // 圆角
-								layout.setBackground(drawable);
-									
-									// 获取屏幕密度并设置padding
-									const density = self.getScreenDensity();
-									const padding = Math.floor(20 * density);
-									layout.setPadding(padding, padding, padding, padding);
-									
-						// 设置布局可点击，避免触摸事件穿透
-						layout.setClickable(true);
-						
-				// 【1. 客户名称】
-				const nameText = new TextView(main);
-				nameText.setText('📞 ' + _customerName);
-				nameText.setTextColor(Color.WHITE);
-				nameText.setTextSize(18);
-				nameText.setGravity(Gravity.CENTER);
-				nameText.setTypeface(null, Typeface.BOLD);
-				const nameMargin = Math.floor(5 * density);
-				nameText.setPadding(0, nameMargin, 0, nameMargin);
-				layout.addView(nameText);
-									
-								// 创建电话号码TextView
-								const phoneText = new TextView(main);
-								phoneText.setText(_phone);
-								phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
-								phoneText.setTextSize(18);
-								phoneText.setGravity(Gravity.CENTER);
-								phoneText.setTypeface(null, Typeface.BOLD);
-								const phoneMargin = Math.floor(8 * density);
-								phoneText.setPadding(0, phoneMargin, 0, 0);
-								layout.addView(phoneText);
-								
-								// 创建消费金额TextView（如果有消费金额）
-								if (_consumptionAmount !== null && _consumptionAmount !== undefined) {
-									const amountText = new TextView(main);
-									amountText.setText('💰 消费金额: ¥' + _consumptionAmount);
-									amountText.setTextColor(Color.parseColor('#FFD700')); // 金色
-									amountText.setTextSize(16);
-									amountText.setGravity(Gravity.CENTER);
-									amountText.setTypeface(null, Typeface.BOLD);
-									const amountMargin = Math.floor(8 * density);
-									amountText.setPadding(0, amountMargin, 0, 0);
-									layout.addView(amountText);
-								}
-								
-								// 创建客户备注TextView（如果有备注）
-								if (_remark !== null && _remark !== undefined && _remark !== '') {
-									const remarkText = new TextView(main);
-									remarkText.setText('📝 备注: ' + _remark);
-									remarkText.setTextColor(Color.parseColor('#87CEEB')); // 天蓝色
-									remarkText.setTextSize(14);
-									remarkText.setGravity(Gravity.CENTER);
-									const remarkMargin = Math.floor(8 * density);
-									remarkText.setPadding(0, remarkMargin, 0, 0);
-									layout.addView(remarkText);
-								}
-									
-							// 使用newObject创建LayoutParams
-							console.log('开始创建 LayoutParams...');
-							
-							const WRAP_CONTENT = -2;
-							const TYPE_OVERLAY = Build.VERSION.SDK_INT >= 26 ? 2038 : 2002;
-							const FLAG_NOT_FOCUSABLE = 8;
-							
-							// 获取屏幕尺寸
-							let screenWidth = 1080; // 默认值
-							let screenHeight = 1920; // 默认值
-							try {
-								const DisplayMetrics = plus.android.importClass('android.util.DisplayMetrics');
-								const displayMetrics = new DisplayMetrics();
-								const display = plus.android.invoke(windowManager, 'getDefaultDisplay');
-								plus.android.invoke(display, 'getMetrics', displayMetrics);
-								screenWidth = plus.android.getAttribute(displayMetrics, 'widthPixels');
-								screenHeight = plus.android.getAttribute(displayMetrics, 'heightPixels');
-								console.log('✅ 获取屏幕尺寸:', screenWidth, 'x', screenHeight);
-							} catch (e) {
-								console.warn('⚠️ 获取屏幕尺寸失败，使用默认值:', e.message);
-							}
-							
-						// 使用 plus.android.newObject 创建对象
-						// 只使用 FLAG_NOT_FOCUSABLE，让悬浮窗可以接收点击
-						const params = plus.android.newObject('android.view.WindowManager$LayoutParams',
-							WRAP_CONTENT,
-							WRAP_CONTENT,
-							TYPE_OVERLAY,
-							FLAG_NOT_FOCUSABLE,
-							PixelFormat.TRANSLUCENT
-						);
-						
-		// 使用 Gravity 定位到右上角
-		params.gravity = Gravity.TOP | Gravity.RIGHT;
-		
-		// x, y 坐标表示距离对齐边缘的偏移
-		params.x = 0; // 紧贴右边
-		params.y = Math.floor(50 * density); // 距离顶部50dp（状态栏下方）
-						
-						console.log('LayoutParams 创建成功');
-						console.log('悬浮窗位置设置:', 'screenWidth=' + screenWidth, 'Gravity.TOP=' + Gravity.TOP, 'Gravity.RIGHT=' + Gravity.RIGHT, 'gravity=' + (Gravity.TOP | Gravity.RIGHT), 'x=' + params.x, 'y=' + params.y);
-										
-								// 添加悬浮窗到屏幕 - 使用 plus.android.invoke
-								console.log('准备添加悬浮窗到屏幕...');
-								plus.android.invoke(windowManager, 'addView', layout, params);
-								
-								// 保存引用
-								self.floatingWindow = layout;
-								self.windowManager = windowManager;
-								self.floatingParams = params;
-								
-						console.log('✅ 悬浮窗显示成功');
-						console.log('💡 通过主界面的"关闭悬浮窗"按钮可以关闭悬浮窗');
-									
-						// 延迟100ms后再次更新位置，确保位置设置生效
-						setTimeout(() => {
-							try {
-							// 重新设置位置参数
-							params.gravity = Gravity.TOP | Gravity.RIGHT;
-							params.x = 0; // 紧贴右边
-							params.y = Math.floor(50 * density);
-							
-							// 更新悬浮窗位置
-							plus.android.invoke(windowManager, 'updateViewLayout', layout, params);
-							console.log('🔄 悬浮窗位置已更新到右上角, x=' + params.x + ', y=' + params.y);
-							} catch (e) {
-								console.warn('⚠️ 更新悬浮窗位置失败:', e.message);
-							}
-						}, 100);
-										
-										// 显示提示
-										uni.showToast({
-											title: '悬浮窗已显示',
-											icon: 'none',
-											duration: 1000
-										});
-									} catch (err) {
-										console.error('❌ 创建悬浮窗失败:', err);
-										console.error('错误详情:', err.stack);
-										uni.showToast({
-											title: '悬浮窗创建失败: ' + err.message,
-											icon: 'none',
-											duration: 2000
-										});
-									}
-								}
-							});
-							
-							// 安全地运行在主线程
-							try {
-								if (main && main.runOnUiThread) {
-									main.runOnUiThread(runnable);
-								} else {
-									console.error('❌ 无法在主线程运行悬浮窗创建任务');
-									uni.showToast({
-										title: '悬浮窗功能不可用',
-										icon: 'none',
-										duration: 2000
-									});
-								}
-							} catch (e) {
-								console.error('❌ 运行悬浮窗创建任务失败:', e);
-								uni.showToast({
-									title: '悬浮窗创建失败',
-									icon: 'none',
-									duration: 2000
-								});
-							}
-						}
-						// #endif
-					} catch (error) {
-						console.error('❌ 显示悬浮窗失败:', error);
-						uni.showToast({
-							title: '悬浮窗显示失败: ' + error.message,
-							icon: 'none',
-							duration: 2000
-						});
-					}
-				},
+				console.log('🎈 显示App内悬浮窗:', customerName, phone, '消费金额:', consumptionAmount);
 				
-				// 关闭悬浮窗
+				// 设置悬浮窗数据
+				this.floatingData = {
+					customerName: customerName || '未知客户',
+					phone: phone || '',
+					consumptionAmount: consumptionAmount,
+					remark: remark || ''
+				};
+				
+				// 显示悬浮窗
+				this.floatingWindowVisible = true;
+				
+				console.log('✅ App内悬浮窗已显示');
+			},
+				
+				// 关闭悬浮窗（App内悬浮窗）
 				closeFloatingWindow() {
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android' && this.floatingWindow && this.windowManager) {
-							console.log('🎈 关闭悬浮窗');
-							
-							const main = plus.android.runtimeMainActivity();
-							const floatingWindow = this.floatingWindow;
-							const windowManager = this.windowManager;
-							
-							// 在主线程中移除悬浮窗
-							const runnable = plus.android.implements('java.lang.Runnable', {
-								run: function() {
-									try {
-										// 使用 plus.android.invoke 调用 removeView
-										plus.android.invoke(windowManager, 'removeView', floatingWindow);
-										console.log('✅ 悬浮窗已关闭');
-									} catch (err) {
-										console.error('❌ 移除悬浮窗失败:', err);
-									}
-								}
-							});
-							
-							// 安全地运行在主线程
-							try {
-								if (main && main.runOnUiThread) {
-									main.runOnUiThread(runnable);
-								} else {
-									console.error('❌ 无法在主线程运行悬浮窗关闭任务');
-								}
-							} catch (e) {
-								console.error('❌ 运行悬浮窗关闭任务失败:', e);
-							}
-							
-						this.floatingWindow = null;
-						this.windowManager = null;
-						this.floatingParams = null;
-						}
-						// #endif
-					} catch (error) {
-						console.error('❌ 关闭悬浮窗失败:', error);
-					}
-				},
-				
-				// 检查Android环境是否完整可用
-				checkAndroidEnvironment() {
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android') {
-							const main = plus.android.runtimeMainActivity();
-							if (!main) {
-								console.error('❌ 无法获取Android主活动');
-								return false;
-							}
-							
-							// 检查关键方法是否可用
-							if (!main.getSystemService || !main.runOnUiThread) {
-								console.error('❌ Android主活动缺少必要的方法');
-								return false;
-							}
-							
-							console.log('✅ Android环境检查通过');
-							return true;
-						}
-						// #endif
-					} catch (error) {
-						console.error('❌ 检查Android环境失败:', error);
-					}
-					return false;
-				},
-				
-				// 安全获取屏幕密度
-				getScreenDensity() {
-					let density = 2.0; // 默认密度值（适用于大多数设备）
-					
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android') {
-							const main = plus.android.runtimeMainActivity();
-							if (!main) {
-								return density;
-							}
-							
-							// 方法1: 尝试通过Resources获取
-							try {
-								const resources = main.getResources();
-								if (resources) {
-									// 使用invoke方法调用getDisplayMetrics
-									const displayMetrics = plus.android.invoke(resources, 'getDisplayMetrics');
-									if (displayMetrics) {
-										const densityValue = plus.android.getAttribute(displayMetrics, 'density');
-										if (densityValue && densityValue > 0) {
-											density = densityValue;
-											console.log('✅ 通过Resources获取屏幕密度:', density);
-											return density;
-										}
-									}
-								}
-							} catch (e) {
-								console.warn('⚠️ 方法1获取密度失败:', e.message);
-							}
-							
-							// 方法2: 尝试通过DisplayMetrics类直接获取
-							try {
-								const DisplayMetrics = plus.android.importClass('android.util.DisplayMetrics');
-								const displayMetrics = new DisplayMetrics();
-								const windowManager = main.getSystemService(plus.android.importClass('android.content.Context').WINDOW_SERVICE);
-								const display = plus.android.invoke(windowManager, 'getDefaultDisplay');
-								plus.android.invoke(display, 'getMetrics', displayMetrics);
-								const densityValue = plus.android.getAttribute(displayMetrics, 'density');
-								if (densityValue && densityValue > 0) {
-									density = densityValue;
-									console.log('✅ 通过DisplayMetrics获取屏幕密度:', density);
-									return density;
-								}
-							} catch (e) {
-								console.warn('⚠️ 方法2获取密度失败:', e.message);
-							}
-						}
-						// #endif
-					} catch (error) {
-						console.error('❌ 获取屏幕密度失败，使用默认值:', error);
-					}
-					
-					console.log('⚠️ 使用默认屏幕密度:', density);
-					return density;
-				},
-				
-				// 检查悬浮窗权限
-				checkFloatingWindowPermission() {
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android') {
-							const Build = plus.android.importClass('android.os.Build');
-							
-							// Android 6.0 及以上需要检查权限
-							if (Build.VERSION.SDK_INT >= 23) {
-								const Settings = plus.android.importClass('android.provider.Settings');
-								const main = plus.android.runtimeMainActivity();
-								return Settings.canDrawOverlays(main);
-							}
-							return true;
-						}
-						// #endif
-					} catch (error) {
-						console.error('检查悬浮窗权限失败:', error);
-					}
-					return false;
-				},
-				
-				// 请求悬浮窗权限
-				requestFloatingWindowPermission() {
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android') {
-							const Build = plus.android.importClass('android.os.Build');
-							
-							if (Build.VERSION.SDK_INT >= 23) {
-								uni.showModal({
-									title: '需要悬浮窗权限',
-									content: '显示拨号信息需要悬浮窗权限，请在设置中开启',
-									success: (res) => {
-										if (res.confirm) {
-											// 跳转到悬浮窗权限设置页面
-											const Intent = plus.android.importClass('android.content.Intent');
-											const Settings = plus.android.importClass('android.provider.Settings');
-											const Uri = plus.android.importClass('android.net.Uri');
-											const main = plus.android.runtimeMainActivity();
-											
-											const intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
-											intent.setData(Uri.parse('package:' + main.getPackageName()));
-											main.startActivity(intent);
-										}
-									}
-								});
-							}
-						}
-						// #endif
-					} catch (error) {
-						console.error('请求悬浮窗权限失败:', error);
-					}
-				},
-				
-			// 测试悬浮窗
-			testFloatingWindow() {
-				console.log('测试悬浮窗按钮被点击');
-				this.showFloatingWindow('测试客户', '13800138000', 1888.88, '这是一条测试备注信息');
-				
-				// 5秒后自动关闭
-				setTimeout(() => {
-					this.closeFloatingWindow();
-				}, 5000);
-			}
+					console.log('🎈 关闭App内悬浮窗');
+					this.floatingWindowVisible = false;
+					console.log('✅ App内悬浮窗已关闭');
+				}
 			}
 		}
 	</script>
@@ -2975,42 +2662,86 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 		padding-bottom: 40rpx;
 	}
 	
-	/* 悬浮关闭按钮 */
-	.floating-close-btn {
+	/* App内悬浮窗 */
+	.app-floating-window {
 		position: fixed;
-		top: 100rpx;
+		top: 80rpx;
 		right: 20rpx;
-		width: 80rpx;
-		height: 80rpx;
-		background: linear-gradient(135deg, #FF3B30, #FF6B60);
+		background: linear-gradient(135deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.85));
+		border-radius: 24rpx;
+		padding: 24rpx;
+		z-index: 9998;
+		box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.4);
+		backdrop-filter: blur(10px);
+		min-width: 280rpx;
+		max-width: 400rpx;
+	}
+	
+	/* 悬浮窗关闭按钮 */
+	.floating-close-btn-top {
+		position: absolute;
+		top: 8rpx;
+		right: 8rpx;
+		width: 56rpx;
+		height: 56rpx;
+		background: rgba(255, 59, 48, 0.9);
 		border-radius: 50%;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 9999;
-		box-shadow: 0 8rpx 24rpx rgba(255, 59, 48, 0.4);
-		animation: floatPulse 2s ease-in-out infinite;
+		transition: all 0.3s ease;
+	}
+	
+	.floating-close-btn-top:active {
+		transform: scale(0.9);
+		background: rgba(255, 59, 48, 1);
 	}
 	
 	.close-text {
 		color: #FFFFFF;
-		font-size: 40rpx;
+		font-size: 32rpx;
 		font-weight: bold;
 		line-height: 1;
 	}
 	
-	.floating-close-btn:active {
-		transform: scale(0.9);
-		box-shadow: 0 4rpx 16rpx rgba(255, 59, 48, 0.6);
+	/* 悬浮窗内容 */
+	.floating-content {
+		display: flex;
+		flex-direction: column;
+		gap: 12rpx;
+		padding-top: 8rpx;
 	}
 	
-	@keyframes floatPulse {
-		0%, 100% {
-			transform: translateY(0) scale(1);
-		}
-		50% {
-			transform: translateY(-8rpx) scale(1.05);
-		}
+	.floating-customer-name {
+		font-size: 28rpx;
+		color: #FFFFFF;
+		font-weight: 600;
+		margin-bottom: 4rpx;
+	}
+	
+	.floating-phone {
+		font-size: 32rpx;
+		color: #00FF00;
+		font-weight: bold;
+		text-align: center;
+		letter-spacing: 1rpx;
+	}
+	
+	.floating-amount {
+		font-size: 28rpx;
+		color: #FFD700;
+		font-weight: bold;
+		text-align: center;
+	}
+	
+	.floating-remark {
+		font-size: 24rpx;
+		color: #87CEEB;
+		text-align: center;
+		max-width: 100%;
+		word-wrap: break-word;
+		line-height: 1.4;
 	}
 	
 	/* 统计卡片 - iOS卡片风格 */
@@ -3827,31 +3558,62 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 		border-right: 1rpx solid #f2f2f7;
 	}
 	
-	/* 标签弹窗中的关闭悬浮窗按钮 */
-	.close-floating-btn {
-		margin-top: 20rpx;
-		padding: 24rpx;
-		background: linear-gradient(135deg, #FF3B30, #FF6B60);
-		border-radius: 0 0 32rpx 32rpx;
+	/* 分页控件样式 */
+	.pagination {
+		padding: 32rpx;
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		border-top: 1rpx solid #f2f2f7;
+	}
+	
+	.pagination-info {
+		flex: 1;
+	}
+	
+	.page-info-text {
+		font-size: 26rpx;
+		color: #8e8e93;
+		font-weight: 500;
+	}
+	
+	.pagination-buttons {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		gap: 16rpx;
 	}
 	
-	.close-floating-btn:active {
-		opacity: 0.8;
-	}
-	
-	.close-icon {
-		color: #FFFFFF;
-		font-size: 32rpx;
-		font-weight: bold;
-	}
-	
-	.close-label {
-		color: #FFFFFF;
-		font-size: 28rpx;
+	.page-btn {
+		background-color: #007AFF;
+		color: #ffffff;
+		padding: 12rpx 24rpx;
+		border-radius: 12rpx;
+		font-size: 26rpx;
 		font-weight: 600;
+		border: none;
+		min-width: 120rpx;
+		box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.3);
+		transition: all 0.2s ease;
+	}
+	
+	.page-btn:active {
+		transform: scale(0.95);
+		opacity: 0.9;
+	}
+	
+	.page-btn-disabled {
+		background-color: #e5e5ea;
+		color: #8e8e93;
+		box-shadow: none;
+		opacity: 0.6;
+	}
+	
+	.page-number {
+		font-size: 28rpx;
+		color: #000000;
+		font-weight: 600;
+		min-width: 60rpx;
+		text-align: center;
 	}
 </style>
+

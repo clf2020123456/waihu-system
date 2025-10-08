@@ -118,6 +118,9 @@ public class SysUser extends BaseEntity
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date expiryDate;
 
+    /** 角色名称（用于前端显示） */
+    private String roleName;
+
     public SysUser()
     {
 
@@ -414,6 +417,16 @@ public class SysUser extends BaseEntity
     public void setExpiryDate(Date expiryDate)
     {
         this.expiryDate = expiryDate;
+    }
+
+    public String getRoleName()
+    {
+        return roleName;
+    }
+
+    public void setRoleName(String roleName)
+    {
+        this.roleName = roleName;
     }
 
     @Override

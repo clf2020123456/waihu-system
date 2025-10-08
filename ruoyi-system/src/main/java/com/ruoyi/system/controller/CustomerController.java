@@ -130,6 +130,18 @@ public class CustomerController extends BaseController
     {
         try
         {
+            // 获取当前登录用户ID，如果获取失败则返回错误提示
+            Long currentUserId = null;
+            try {
+                currentUserId = SecurityUtils.getUserId();
+            } catch (Exception e) {
+                return AjaxResult.error("用户未登录或登录已过期，请重新登录");
+            }
+            
+            if (currentUserId == null) {
+                return AjaxResult.error("无法获取当前用户信息，请重新登录");
+            }
+
             ExcelUtil<Customer> util = new ExcelUtil<Customer>(Customer.class);
             List<Customer> customerList = util.importExcel(file.getInputStream());
 
@@ -180,7 +192,6 @@ public class CustomerController extends BaseController
                     else
                     {
                         // 设置所属用户为当前登录用户
-                        Long currentUserId = SecurityUtils.getUserId();
                         customer.setUserId(currentUserId);
 
                         // 设置所属集团用户（公司管理员）

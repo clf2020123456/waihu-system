@@ -30,6 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         SELECT cr.* FROM call_record cr
         LEFT JOIN task_customer_relation tcr ON cr.relation_id = tcr.id
         LEFT JOIN customer c ON tcr.customer_id = c.id
+        LEFT JOIN task t ON cr.task_id = t.id
         <where>  
             <if test="relationId != null "> and cr.relation_id = #{relationId}</if>
             <if test="taskId != null "> and cr.task_id = #{taskId}</if>
@@ -40,6 +41,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="consumptionAmount != null "> and cr.consumption_amount = #{consumptionAmount}</if>
             <if test="callDuration != null "> and cr.call_duration = #{callDuration}</if>
             <if test="callRecordingUrl != null  and callRecordingUrl != ''"> and cr.call_recording_url = #{callRecordingUrl}</if>
+            
+            <!-- 数据权限过滤：按任务创建人ID -->
+            <if test="params.taskCreateUserId != null">
+                and t.create_user_id = #{params.taskCreateUserId}
+            </if>
             
             <!-- 数据权限过滤：按用户ID列表（业务员、部长） -->
             <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">

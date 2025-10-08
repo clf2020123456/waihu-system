@@ -25,8 +25,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateTime"    column="update_time"     />
         <result property="remark"        column="remark"          />
         <result property="companyUserId" column="company_user_id" />
+        <result property="subAdminUserId" column="sub_admin_user_id" />
         <result property="parentUserId"  column="parent_user_id"  />
         <result property="companyUserName" column="company_user_name" />
+        <result property="subAdminUserName" column="sub_admin_user_name" />
         <result property="parentUserName"  column="parent_user_name"  />
         <result property="maxUserCount"  column="max_user_count"  />
         <result property="expiryDate"    column="expiry_date"     />
@@ -55,8 +57,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 	
 	<sql id="selectUserVo">
         select u.user_id, u.dept_id, u.user_name, u.nick_name, u.email, u.avatar, u.phonenumber, u.password, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.pwd_update_date, u.create_by, u.create_time, u.remark, 
-        u.company_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
-        cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
+        u.company_user_id, u.sub_admin_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
+        cu.nick_name as company_user_name, sau.nick_name as sub_admin_user_name, pu.nick_name as parent_user_name,
         d.dept_id, d.parent_id, d.ancestors, d.dept_name, d.order_num, d.leader, d.status as dept_status,
         r.role_id, r.role_name, r.role_key, r.role_sort, r.data_scope, r.status as role_status
         from sys_user u
@@ -64,17 +66,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		    left join sys_user_role ur on u.user_id = ur.user_id
 		    left join sys_role r on r.role_id = ur.role_id
 		    left join sys_user cu on u.company_user_id = cu.user_id
+		    left join sys_user sau on u.sub_admin_user_id = sau.user_id
 		    left join sys_user pu on u.parent_user_id = pu.user_id
     </sql>
     
     <select id="selectUserList" parameterType="SysUser" resultMap="SysUserResult">
 		select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, 
-		u.company_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
-		cu.nick_name as company_user_name, pu.nick_name as parent_user_name,
+		u.company_user_id, u.sub_admin_user_id, u.parent_user_id, u.max_user_count, u.expiry_date,
+		cu.nick_name as company_user_name, sau.nick_name as sub_admin_user_name, pu.nick_name as parent_user_name,
 		d.dept_name, d.leader 
 		from sys_user u
 		left join sys_dept d on u.dept_id = d.dept_id
 		left join sys_user cu on u.company_user_id = cu.user_id
+		left join sys_user sau on u.sub_admin_user_id = sau.user_id
 		left join sys_user pu on u.parent_user_id = pu.user_id
 		where u.del_flag = '0'
 		<if test="userId != null and userId != 0">
@@ -103,6 +107,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</if>
 		<if test="companyUserId != null and companyUserId != 0">
 			AND u.company_user_id = #{companyUserId}
+		</if>
+		<if test="subAdminUserId != null and subAdminUserId != 0">
+			AND u.sub_admin_user_id = #{subAdminUserId}
 		</if>
 		<if test="parentUserId != null and parentUserId != 0">
 			AND u.parent_user_id = #{parentUserId}
@@ -184,6 +191,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="createBy != null and createBy != ''">create_by,</if>
 			<if test="remark != null and remark != ''">remark,</if>
 			<if test="companyUserId != null">company_user_id,</if>
+			<if test="subAdminUserId != null">sub_admin_user_id,</if>
 			<if test="parentUserId != null">parent_user_id,</if>
 			<if test="maxUserCount != null">max_user_count,</if>
 			<if test="expiryDate != null">expiry_date,</if>
@@ -203,6 +211,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="createBy != null and createBy != ''">#{createBy},</if>
 			<if test="remark != null and remark != ''">#{remark},</if>
 			<if test="companyUserId != null">#{companyUserId},</if>
+			<if test="subAdminUserId != null">#{subAdminUserId},</if>
 			<if test="parentUserId != null">#{parentUserId},</if>
 			<if test="maxUserCount != null">#{maxUserCount},</if>
 			<if test="expiryDate != null">#{expiryDate},</if>
@@ -226,6 +235,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 			<if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
 			<if test="remark != null">remark = #{remark},</if>
 			<if test="companyUserId != null">company_user_id = #{companyUserId},</if>
+			<if test="subAdminUserId != null">sub_admin_user_id = #{subAdminUserId},</if>
 			<if test="parentUserId != null">parent_user_id = #{parentUserId},</if>
 			<if test="maxUserCount != null">max_user_count = #{maxUserCount},</if>
 			<if test="expiryDate != null">expiry_date = #{expiryDate},</if>

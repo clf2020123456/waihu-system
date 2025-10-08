@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AppVersionMapper">
+    
+    <resultMap type="AppVersion" id="AppVersionResult">
+        <result property="id"    column="id"    />
+        <result property="versionName"    column="version_name"    />
+        <result property="versionCode"    column="version_code"    />
+        <result property="platform"    column="platform"    />
+        <result property="updateType"    column="update_type"    />
+        <result property="forceUpdate"    column="force_update"    />
+        <result property="wgtUrl"    column="wgt_url"    />
+        <result property="downloadUrl"    column="download_url"    />
+        <result property="fileSize"    column="file_size"    />
+        <result property="updateDesc"    column="update_desc"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectAppVersionVo">
+        select id, version_name, version_code, platform, update_type, force_update, wgt_url, download_url, file_size, update_desc, status, create_by, create_time, update_by, update_time, remark from app_version
+    </sql>
+
+    <select id="selectAppVersionList" parameterType="AppVersion" resultMap="AppVersionResult">
+        <include refid="selectAppVersionVo"/>
+        <where>  
+            <if test="versionName != null  and versionName != ''"> and version_name like concat('%', #{versionName}, '%')</if>
+            <if test="versionCode != null "> and version_code = #{versionCode}</if>
+            <if test="platform != null  and platform != ''"> and platform = #{platform}</if>
+            <if test="updateType != null  and updateType != ''"> and update_type = #{updateType}</if>
+            <if test="forceUpdate != null "> and force_update = #{forceUpdate}</if>
+            <if test="status != null "> and status = #{status}</if>
+        </where>
+        order by platform, version_code desc
+    </select>
+    
+    <select id="selectAppVersionById" parameterType="Long" resultMap="AppVersionResult">
+        <include refid="selectAppVersionVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectLatestVersionByPlatform" parameterType="String" resultMap="AppVersionResult">
+        <include refid="selectAppVersionVo"/>
+        where platform = #{platform} and status = 1
+        order by version_code desc
+        limit 1
+    </select>
+        
+    <insert id="insertAppVersion" parameterType="AppVersion" useGeneratedKeys="true" keyProperty="id">
+        insert into app_version
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="versionName != null and versionName != ''">version_name,</if>
+            <if test="versionCode != null">version_code,</if>
+            <if test="platform != null and platform != ''">platform,</if>
+            <if test="updateType != null and updateType != ''">update_type,</if>
+            <if test="forceUpdate != null">force_update,</if>
+            <if test="wgtUrl != null">wgt_url,</if>
+            <if test="downloadUrl != null">download_url,</if>
+            <if test="fileSize != null">file_size,</if>
+            <if test="updateDesc != null">update_desc,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="versionName != null and versionName != ''">#{versionName},</if>
+            <if test="versionCode != null">#{versionCode},</if>
+            <if test="platform != null and platform != ''">#{platform},</if>
+            <if test="updateType != null and updateType != ''">#{updateType},</if>
+            <if test="forceUpdate != null">#{forceUpdate},</if>
+            <if test="wgtUrl != null">#{wgtUrl},</if>
+            <if test="downloadUrl != null">#{downloadUrl},</if>
+            <if test="fileSize != null">#{fileSize},</if>
+            <if test="updateDesc != null">#{updateDesc},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAppVersion" parameterType="AppVersion">
+        update app_version
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="versionName != null and versionName != ''">version_name = #{versionName},</if>
+            <if test="versionCode != null">version_code = #{versionCode},</if>
+            <if test="platform != null and platform != ''">platform = #{platform},</if>
+            <if test="updateType != null and updateType != ''">update_type = #{updateType},</if>
+            <if test="forceUpdate != null">force_update = #{forceUpdate},</if>
+            <if test="wgtUrl != null">wgt_url = #{wgtUrl},</if>
+            <if test="downloadUrl != null">download_url = #{downloadUrl},</if>
+            <if test="fileSize != null">file_size = #{fileSize},</if>
+            <if test="updateDesc != null">update_desc = #{updateDesc},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAppVersionById" parameterType="Long">
+        delete from app_version where id = #{id}
+    </delete>
+
+    <delete id="deleteAppVersionByIds" parameterType="String">
+        delete from app_version where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>
+

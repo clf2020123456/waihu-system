@@ -71,6 +71,13 @@
 							<text class="menu-text">短信记录</text>
 							<view class="menu-arrow">→</view>
 						</view>
+						<!-- #ifdef APP-PLUS -->
+						<view class="menu-item" @click="handleCheckUpdate">
+							<view class="menu-icon">🔄</view>
+							<text class="menu-text">检查更新</text>
+							<text class="version-text">v{{ appVersion }}</text>
+						</view>
+						<!-- #endif -->
 						<view class="menu-item logout" @click="handleLogout">
 							<view class="menu-icon">🚪</view>
 							<text class="menu-text">退出登录</text>
@@ -85,6 +92,9 @@
 <script>
 	import { userApi } from '@/api/user.js';
 	import { clearToken, isLoggedIn } from '@/utils/request.js';
+	// #ifdef APP-PLUS
+	import { doUpdate } from '@/utils/update.js';
+	// #endif
 	
 	export default {
 		data() {
@@ -101,11 +111,15 @@
 					totalCalls: 0,       // 拨号总数
 					answeredCalls: 0,    // 接听数
 					rejectedCalls: 0     // 拒绝数
-				}
+				},
+				
+				// 应用版本号
+				appVersion: '1.0.0'
 			}
 		},
 		onLoad() {
 			this.checkLoginStatus();
+			this.getAppVersion();
 		},
 		onShow() {
 			// 每次显示页面时检查登录状态
@@ -207,6 +221,30 @@
 			uni.switchTab({
 				url: '/pages/smsHistory/smsHistory'
 			});
+		},
+		
+		// 获取应用版本号
+		getAppVersion() {
+			// #ifdef APP-PLUS
+			plus.runtime.getProperty(plus.runtime.appid, (widgetInfo) => {
+				this.appVersion = widgetInfo.version;
+			});
+			// #endif
+		},
+		
+		// 检查更新
+		handleCheckUpdate() {
+			console.log('检查更新开始');
+			// #ifdef APP-PLUS
+			doUpdate(false); // false 表示非静默，显示"已是最新版本"提示
+			// #endif
+			
+			// #ifndef APP-PLUS
+			uni.showToast({
+				title: '仅支持 APP 更新',
+				icon: 'none'
+			});
+			// #endif
 		}
 		}
 	}
@@ -479,5 +517,12 @@
 		font-size: 28rpx;
 		color: #ccc;
 		font-weight: 300;
+	}
+	
+	.version-text {
+		font-size: 24rpx;
+		color: #999;
+		margin-left: auto;
+		margin-right: 8rpx;
 	}
 </style>

@@ -1,8 +1,8 @@
 <template>
 	<view class="container">
-		<!-- 测试按钮 -->
-		<view class="test-buttons">
-			<button class="test-btn" @click="testFloatingWindow">测试悬浮窗</button>
+		<!-- 悬浮关闭按钮 - 只在悬浮窗存在时显示 -->
+		<view v-if="floatingWindow" class="floating-close-btn" @click="closeFloatingWindow">
+			<text class="close-text">✕</text>
 		</view>
 		
 		<view class="task-stats">
@@ -239,10 +239,15 @@
 					</view>
 				</view>
 			</view>
-			<view class="tag-selector-footer">
-				<view class="dialog-btn cancel-btn" @click="skipTagging">跳过</view>
-				<view class="dialog-btn confirm-btn" @click="confirmTagSelection">确定</view>
-			</view>
+		<view class="tag-selector-footer">
+			<view class="dialog-btn cancel-btn" @click="skipTagging">跳过</view>
+			<view class="dialog-btn confirm-btn" @click="confirmTagSelection">确定</view>
+		</view>
+		<!-- 关闭悬浮窗按钮 -->
+		<view v-if="floatingWindow" class="close-floating-btn" @click="closeFloatingWindow">
+			<text class="close-icon">✕</text>
+			<text class="close-label">关闭悬浮窗</text>
+		</view>
 		</view>
 	</view>
 </template>
@@ -279,13 +284,14 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					tagSelectorVisible: false, // 标签选择器是否可见
 					currentCustomer: null, // 当前正在打标签的客户
 					currentCallRecord: null, // 当前通话记录
-					selectedTag: '', // 当前选择的标签
-					phoneStatusTags: [], // 电话状态标签列表
-					userDefinedTags: [], // 用户自定义标签列表
-					pendingCallNext: null, // 待执行的下一个拨号回调
-					currentTaskId: null, // 当前任务ID
-					floatingWindow: null, // 悬浮窗视图引用
-					windowManager: null, // WindowManager引用
+				selectedTag: '', // 当前选择的标签
+				phoneStatusTags: [], // 电话状态标签列表
+				userDefinedTags: [], // 用户自定义标签列表
+				pendingCallNext: null, // 待执行的下一个拨号回调
+				currentTaskId: null, // 当前任务ID
+				floatingWindow: null, // 悬浮窗视图引用
+				windowManager: null, // WindowManager引用
+				floatingParams: null, // 悬浮窗参数引用（用于拖动）
 					instantRequestTimer: null, // 一键拨号/短信轮询定时器
 					isProcessingInstantRequest: false, // 是否正在处理一键请求
 				}
@@ -2548,26 +2554,33 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						
 						const main = plus.android.runtimeMainActivity();
 						
-						// 保存this引用
-						const self = this;
-						
-						// 在主线程中创建和显示悬浮窗
-						const runnable = plus.android.implements('java.lang.Runnable', {
-								run: function() {
-									try {
-										console.log('开始在主线程创建悬浮窗...');
-										
-									// 在run函数内部重新导入所有需要的类
-									const Context = plus.android.importClass('android.content.Context');
-									const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
-									const Gravity = plus.android.importClass('android.view.Gravity');
-									const Color = plus.android.importClass('android.graphics.Color');
-									const TextView = plus.android.importClass('android.widget.TextView');
-									const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
-									const Build = plus.android.importClass('android.os.Build');
-									const GradientDrawable = plus.android.importClass('android.graphics.drawable.GradientDrawable');
-									const Typeface = plus.android.importClass('android.graphics.Typeface');
-									const ViewOnClickListener = plus.android.importClass('android.view.View$OnClickListener');
+					// 保存this引用和参数
+					const self = this;
+					const _customerName = customerName;
+					const _phone = phone;
+					const _consumptionAmount = consumptionAmount;
+					const _remark = remark;
+					
+					// 在主线程中创建和显示悬浮窗
+					const runnable = plus.android.implements('java.lang.Runnable', {
+							run: function() {
+								try {
+									console.log('开始在主线程创建悬浮窗...');
+									console.log('参数:', _customerName, _phone, _consumptionAmount, _remark);
+									
+							// 在run函数内部重新导入所有需要的类
+							const Context = plus.android.importClass('android.content.Context');
+								const PixelFormat = plus.android.importClass('android.graphics.PixelFormat');
+								const Gravity = plus.android.importClass('android.view.Gravity');
+								const Color = plus.android.importClass('android.graphics.Color');
+								const TextView = plus.android.importClass('android.widget.TextView');
+								const LinearLayout = plus.android.importClass('android.widget.LinearLayout');
+								const Build = plus.android.importClass('android.os.Build');
+								const GradientDrawable = plus.android.importClass('android.graphics.drawable.GradientDrawable');
+								const Typeface = plus.android.importClass('android.graphics.Typeface');
+								const ViewOnClickListener = plus.android.importClass('android.view.View$OnClickListener');
+								const ViewOnTouchListener = plus.android.importClass('android.view.View$OnTouchListener');
+								const MotionEvent = plus.android.importClass('android.view.MotionEvent');
 									
 									// 获取 WindowManager
 									const windowManager = main.getSystemService(Context.WINDOW_SERVICE);
@@ -2576,119 +2589,73 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 									const layout = new LinearLayout(main);
 									layout.setOrientation(LinearLayout.VERTICAL);
 									
-									// 创建圆角背景
-									const drawable = new GradientDrawable();
-									drawable.setColor(Color.parseColor('#DD000000')); // 更深的半透明黑色
-									drawable.setCornerRadius(30); // 圆角
-									layout.setBackground(drawable);
+								// 创建圆角背景
+								const drawable = new GradientDrawable();
+								drawable.setColor(Color.parseColor('#88000000')); // 半透明黑色（约53%不透明）
+								drawable.setCornerRadius(30); // 圆角
+								layout.setBackground(drawable);
 									
 									// 获取屏幕密度并设置padding
 									const density = self.getScreenDensity();
 									const padding = Math.floor(20 * density);
 									layout.setPadding(padding, padding, padding, padding);
 									
-									// 设置布局可点击，避免触摸事件穿透
-									layout.setClickable(true);
+						// 设置布局可点击，避免触摸事件穿透
+						layout.setClickable(true);
+						
+				// 【1. 客户名称】
+				const nameText = new TextView(main);
+				nameText.setText('📞 ' + _customerName);
+				nameText.setTextColor(Color.WHITE);
+				nameText.setTextSize(18);
+				nameText.setGravity(Gravity.CENTER);
+				nameText.setTypeface(null, Typeface.BOLD);
+				const nameMargin = Math.floor(5 * density);
+				nameText.setPadding(0, nameMargin, 0, nameMargin);
+				layout.addView(nameText);
 									
-									// 创建顶部布局（包含关闭按钮）
-									const topLayout = new LinearLayout(main);
-									topLayout.setOrientation(LinearLayout.HORIZONTAL);
-									topLayout.setGravity(Gravity.CENTER_VERTICAL);
-									
-									// 创建客户名称TextView
-									const nameText = new TextView(main);
-									nameText.setText('📞 ' + customerName);
-									nameText.setTextColor(Color.WHITE);
-									nameText.setTextSize(16);
-									nameText.setGravity(Gravity.CENTER_VERTICAL);
-									
-									// 创建LayoutParams，让文字占据剩余空间
-									const nameParams = new LinearLayout.LayoutParams(-1, -2); // MATCH_PARENT, WRAP_CONTENT
-									nameParams.weight = 1;
-									topLayout.addView(nameText, nameParams);
-									
-									// 创建关闭按钮
-									const closeButton = new TextView(main);
-									closeButton.setText('✕');
-									closeButton.setTextColor(Color.parseColor('#FFFFFF'));
-									closeButton.setTextSize(20);
-									closeButton.setGravity(Gravity.CENTER);
-									closeButton.setTypeface(null, Typeface.BOLD);
-									const closeButtonPadding = Math.floor(10 * density);
-									closeButton.setPadding(closeButtonPadding, 0, 0, 0);
-									
-									// 设置按钮可点击
-									closeButton.setClickable(true);
-									closeButton.setFocusable(true);
-									
-									// 为关闭按钮添加点击事件
-									const clickListener = plus.android.implements(ViewOnClickListener, {
-										onClick: function(view) {
-											console.log('🔘 关闭按钮被点击');
-											// 在主线程中关闭悬浮窗
-											main.runOnUiThread(plus.android.implements('java.lang.Runnable', {
-												run: function() {
-													try {
-														plus.android.invoke(windowManager, 'removeView', layout);
-														console.log('✅ 通过关闭按钮关闭悬浮窗');
-													} catch (err) {
-														console.error('❌ 关闭悬浮窗失败:', err);
-													}
-												}
-											}));
-											
-											// 清理引用
-											self.floatingWindow = null;
-											self.windowManager = null;
-										}
-									});
-									closeButton.setOnClickListener(clickListener);
-									topLayout.addView(closeButton);
-									
-									layout.addView(topLayout);
-									
-									// 创建电话号码TextView
-									const phoneText = new TextView(main);
-									phoneText.setText(phone);
-									phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
-									phoneText.setTextSize(18);
-									phoneText.setGravity(Gravity.CENTER);
-									phoneText.setTypeface(null, Typeface.BOLD);
-									const phoneMargin = Math.floor(8 * density);
-									phoneText.setPadding(0, phoneMargin, 0, 0);
-									layout.addView(phoneText);
-									
-									// 创建消费金额TextView（如果有消费金额）
-									if (consumptionAmount !== null && consumptionAmount !== undefined) {
-										const amountText = new TextView(main);
-										amountText.setText('💰 消费金额: ¥' + consumptionAmount);
-										amountText.setTextColor(Color.parseColor('#FFD700')); // 金色
-										amountText.setTextSize(16);
-										amountText.setGravity(Gravity.CENTER);
-										amountText.setTypeface(null, Typeface.BOLD);
-										const amountMargin = Math.floor(8 * density);
-										amountText.setPadding(0, amountMargin, 0, 0);
-										layout.addView(amountText);
-									}
-									
-									// 创建客户备注TextView（如果有备注）
-									if (remark !== null && remark !== undefined && remark !== '') {
-										const remarkText = new TextView(main);
-										remarkText.setText('📝 备注: ' + remark);
-										remarkText.setTextColor(Color.parseColor('#87CEEB')); // 天蓝色
-										remarkText.setTextSize(14);
-										remarkText.setGravity(Gravity.CENTER);
-										const remarkMargin = Math.floor(8 * density);
-										remarkText.setPadding(0, remarkMargin, 0, 0);
-										layout.addView(remarkText);
-									}
-									
-								// 使用newObject创建LayoutParams
-								console.log('开始创建 LayoutParams...');
+								// 创建电话号码TextView
+								const phoneText = new TextView(main);
+								phoneText.setText(_phone);
+								phoneText.setTextColor(Color.parseColor('#00FF00')); // 绿色
+								phoneText.setTextSize(18);
+								phoneText.setGravity(Gravity.CENTER);
+								phoneText.setTypeface(null, Typeface.BOLD);
+								const phoneMargin = Math.floor(8 * density);
+								phoneText.setPadding(0, phoneMargin, 0, 0);
+								layout.addView(phoneText);
 								
-						const WRAP_CONTENT = -2;
-						const TYPE_OVERLAY = Build.VERSION.SDK_INT >= 26 ? 2038 : 2002;
-						const FLAG_NOT_FOCUSABLE = 8;
+								// 创建消费金额TextView（如果有消费金额）
+								if (_consumptionAmount !== null && _consumptionAmount !== undefined) {
+									const amountText = new TextView(main);
+									amountText.setText('💰 消费金额: ¥' + _consumptionAmount);
+									amountText.setTextColor(Color.parseColor('#FFD700')); // 金色
+									amountText.setTextSize(16);
+									amountText.setGravity(Gravity.CENTER);
+									amountText.setTypeface(null, Typeface.BOLD);
+									const amountMargin = Math.floor(8 * density);
+									amountText.setPadding(0, amountMargin, 0, 0);
+									layout.addView(amountText);
+								}
+								
+								// 创建客户备注TextView（如果有备注）
+								if (_remark !== null && _remark !== undefined && _remark !== '') {
+									const remarkText = new TextView(main);
+									remarkText.setText('📝 备注: ' + _remark);
+									remarkText.setTextColor(Color.parseColor('#87CEEB')); // 天蓝色
+									remarkText.setTextSize(14);
+									remarkText.setGravity(Gravity.CENTER);
+									const remarkMargin = Math.floor(8 * density);
+									remarkText.setPadding(0, remarkMargin, 0, 0);
+									layout.addView(remarkText);
+								}
+									
+							// 使用newObject创建LayoutParams
+							console.log('开始创建 LayoutParams...');
+							
+							const WRAP_CONTENT = -2;
+							const TYPE_OVERLAY = Build.VERSION.SDK_INT >= 26 ? 2038 : 2002;
+							const FLAG_NOT_FOCUSABLE = 8;
 							
 							// 获取屏幕尺寸
 							let screenWidth = 1080; // 默认值
@@ -2715,41 +2682,43 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 							PixelFormat.TRANSLUCENT
 						);
 						
-			// 使用 Gravity 定位到右上角
-			params.gravity = Gravity.TOP | Gravity.RIGHT;
-			
-			// x, y 坐标表示距离对齐边缘的偏移
-			params.x = 0; // 距离右边0px（紧贴右边）
-			params.y = Math.floor(80 * density); // 距离顶部80dp
+		// 使用 Gravity 定位到右上角
+		params.gravity = Gravity.TOP | Gravity.RIGHT;
+		
+		// x, y 坐标表示距离对齐边缘的偏移
+		params.x = 0; // 紧贴右边
+		params.y = Math.floor(50 * density); // 距离顶部50dp（状态栏下方）
 						
 						console.log('LayoutParams 创建成功');
 						console.log('悬浮窗位置设置:', 'screenWidth=' + screenWidth, 'Gravity.TOP=' + Gravity.TOP, 'Gravity.RIGHT=' + Gravity.RIGHT, 'gravity=' + (Gravity.TOP | Gravity.RIGHT), 'x=' + params.x, 'y=' + params.y);
 										
-									// 添加悬浮窗到屏幕 - 使用 plus.android.invoke
-									console.log('准备添加悬浮窗到屏幕...');
-									plus.android.invoke(windowManager, 'addView', layout, params);
+								// 添加悬浮窗到屏幕 - 使用 plus.android.invoke
+								console.log('准备添加悬浮窗到屏幕...');
+								plus.android.invoke(windowManager, 'addView', layout, params);
+								
+								// 保存引用
+								self.floatingWindow = layout;
+								self.windowManager = windowManager;
+								self.floatingParams = params;
+								
+						console.log('✅ 悬浮窗显示成功');
+						console.log('💡 通过主界面的"关闭悬浮窗"按钮可以关闭悬浮窗');
 									
-									// 保存引用
-									self.floatingWindow = layout;
-									self.windowManager = windowManager;
-									
-									console.log('✅ 悬浮窗显示成功');
-									
-							// 延迟100ms后再次更新位置，确保位置设置生效
-							setTimeout(() => {
-								try {
-									// 重新设置位置参数
-									params.gravity = Gravity.TOP | Gravity.RIGHT;
-									params.x = 0;
-									params.y = Math.floor(80 * density);
-									
-									// 更新悬浮窗位置
-									plus.android.invoke(windowManager, 'updateViewLayout', layout, params);
-									console.log('🔄 悬浮窗位置已更新到右上角, gravity=' + params.gravity);
-								} catch (e) {
-									console.warn('⚠️ 更新悬浮窗位置失败:', e.message);
-								}
-							}, 100);
+						// 延迟100ms后再次更新位置，确保位置设置生效
+						setTimeout(() => {
+							try {
+							// 重新设置位置参数
+							params.gravity = Gravity.TOP | Gravity.RIGHT;
+							params.x = 0; // 紧贴右边
+							params.y = Math.floor(50 * density);
+							
+							// 更新悬浮窗位置
+							plus.android.invoke(windowManager, 'updateViewLayout', layout, params);
+							console.log('🔄 悬浮窗位置已更新到右上角, x=' + params.x + ', y=' + params.y);
+							} catch (e) {
+								console.warn('⚠️ 更新悬浮窗位置失败:', e.message);
+							}
+						}, 100);
 										
 										// 显示提示
 										uni.showToast({
@@ -2836,8 +2805,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 								console.error('❌ 运行悬浮窗关闭任务失败:', e);
 							}
 							
-							this.floatingWindow = null;
-							this.windowManager = null;
+						this.floatingWindow = null;
+						this.windowManager = null;
+						this.floatingParams = null;
 						}
 						// #endif
 					} catch (error) {
@@ -3005,26 +2975,42 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 		padding-bottom: 40rpx;
 	}
 	
-	/* 测试按钮区域 */
-	.test-buttons {
-		padding: 20rpx 32rpx 0;
+	/* 悬浮关闭按钮 */
+	.floating-close-btn {
+		position: fixed;
+		top: 100rpx;
+		right: 20rpx;
+		width: 80rpx;
+		height: 80rpx;
+		background: linear-gradient(135deg, #FF3B30, #FF6B60);
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		z-index: 9999;
+		box-shadow: 0 8rpx 24rpx rgba(255, 59, 48, 0.4);
+		animation: floatPulse 2s ease-in-out infinite;
 	}
 	
-	.test-btn {
-		background-color: #FF9500;
-		color: #ffffff;
-		padding: 16rpx 32rpx;
-		border-radius: 16rpx;
-		font-size: 28rpx;
-		font-weight: 600;
-		border: none;
-		width: 100%;
-		box-shadow: 0 4rpx 12rpx rgba(255, 149, 0, 0.3);
+	.close-text {
+		color: #FFFFFF;
+		font-size: 40rpx;
+		font-weight: bold;
+		line-height: 1;
 	}
 	
-	.test-btn:active {
-		transform: scale(0.98);
-		opacity: 0.9;
+	.floating-close-btn:active {
+		transform: scale(0.9);
+		box-shadow: 0 4rpx 16rpx rgba(255, 59, 48, 0.6);
+	}
+	
+	@keyframes floatPulse {
+		0%, 100% {
+			transform: translateY(0) scale(1);
+		}
+		50% {
+			transform: translateY(-8rpx) scale(1.05);
+		}
 	}
 	
 	/* 统计卡片 - iOS卡片风格 */
@@ -3839,5 +3825,33 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 	
 	.tag-selector-footer .cancel-btn {
 		border-right: 1rpx solid #f2f2f7;
+	}
+	
+	/* 标签弹窗中的关闭悬浮窗按钮 */
+	.close-floating-btn {
+		margin-top: 20rpx;
+		padding: 24rpx;
+		background: linear-gradient(135deg, #FF3B30, #FF6B60);
+		border-radius: 0 0 32rpx 32rpx;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 16rpx;
+	}
+	
+	.close-floating-btn:active {
+		opacity: 0.8;
+	}
+	
+	.close-icon {
+		color: #FFFFFF;
+		font-size: 32rpx;
+		font-weight: bold;
+	}
+	
+	.close-label {
+		color: #FFFFFF;
+		font-size: 28rpx;
+		font-weight: 600;
 	}
 </style>

@@ -5,6 +5,7 @@ import java.util.List;
 import javax.validation.constraints.*;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.annotation.Excel.ColumnType;
 import com.ruoyi.common.annotation.Excel.Type;
@@ -108,6 +109,7 @@ public class SysUser extends BaseEntity
     private Integer maxUserCount;
 
     /** 到期时间（仅公司管理员角色有效） */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date expiryDate;
 
     public SysUser()

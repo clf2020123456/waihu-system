@@ -42,8 +42,9 @@ function isLoggedIn() {
 
 /**
  * 跳转到登录页
+ * @param {String} reason 跳转原因，用于提示用户
  */
-function goToLogin() {
+function goToLogin(reason = '请先登录') {
 	// 防止重复跳转
 	if (isGoingToLogin) {
 		return;
@@ -51,10 +52,14 @@ function goToLogin() {
 	
 	isGoingToLogin = true;
 	
+	// 清除可能已失效的 token
+	clearToken();
+	
 	uni.showModal({
 		title: '提示',
-		content: '请先登录',
+		content: reason,
 		showCancel: false,
+		confirmText: '去登录',
 		success: () => {
 			uni.navigateTo({
 				url: '/pages/login/login',
@@ -84,6 +89,9 @@ function handleResponseError(error, response) {
 	console.error('请求错误:', error);
 	
 	if (response && response.statusCode) {
+		console.error('响应状态码:', response.statusCode);
+		console.error('请求URL:', response.errMsg || '未知');
+		
 		switch (response.statusCode) {
 			case 401:
 				clearToken();
@@ -96,6 +104,10 @@ function handleResponseError(error, response) {
 				});
 				break;
 			case 404:
+				console.error('接口不存在 - 请检查:');
+				console.error('1. 后端服务是否正常启动');
+				console.error('2. 接口路径是否正确');
+				console.error('3. BASE_URL 配置:', BASE_URL);
 				uni.showToast({
 					title: '接口不存在',
 					icon: 'none'
@@ -114,6 +126,9 @@ function handleResponseError(error, response) {
 				});
 		}
 	} else {
+		console.error('网络错误 - 无响应对象');
+		console.error('可能原因: 1) 网络未连接 2) 服务器无法访问 3) 请求超时');
+		console.error('BASE_URL:', BASE_URL);
 		uni.showToast({
 			title: '网络错误',
 			icon: 'none'
@@ -216,6 +231,7 @@ function request(options = {}) {
  * GET请求
  */
 function get(url, data = {}, options = {}) {
+
 	return request({
 		url,
 		method: 'GET',

@@ -24,7 +24,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 
 /**
  * 待办事项Controller
- * 
+ *
  * @author ruoyi
  * @date 2025-10-02
  */
@@ -38,7 +38,7 @@ public class TodoItemController extends BaseController
     /**
      * 查询待办事项列表
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:list')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:list')")
     @GetMapping("/list")
     public TableDataInfo list(TodoItem todoItem)
     {
@@ -52,7 +52,7 @@ public class TodoItemController extends BaseController
     /**
      * 导出待办事项列表
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:export')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:export')")
     @Log(title = "待办事项", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
     public void export(HttpServletResponse response, TodoItem todoItem)
@@ -67,7 +67,7 @@ public class TodoItemController extends BaseController
     /**
      * 获取待办事项详细信息
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:query')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:query')")
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
@@ -77,7 +77,7 @@ public class TodoItemController extends BaseController
     /**
      * 新增待办事项
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:add')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:add')")
     @Log(title = "待办事项", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody TodoItem todoItem)
@@ -89,7 +89,7 @@ public class TodoItemController extends BaseController
     /**
      * 修改待办事项
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:edit')")
     @Log(title = "待办事项", businessType = BusinessType.UPDATE)
     @PutMapping
     public AjaxResult edit(@RequestBody TodoItem todoItem)
@@ -100,7 +100,7 @@ public class TodoItemController extends BaseController
     /**
      * 删除待办事项
      */
-    @PreAuthorize("@ss.hasPermi('system:todoItem:remove')")
+//    @PreAuthorize("@ss.hasPermi('system:todoItem:remove')")
     @Log(title = "待办事项", businessType = BusinessType.DELETE)
 	@DeleteMapping("/{ids}")
     public AjaxResult remove(@PathVariable Long[] ids)

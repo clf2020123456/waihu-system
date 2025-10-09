@@ -112,7 +112,7 @@ public class CustomerController extends BaseController
     /**
      * 下载导入模板
      */
-    @PreAuthorize("@ss.hasPermi('system:customer:import')")
+//    @PreAuthorize("@ss.hasPermi('system:customer:import')")
     @GetMapping("/importTemplate")
     public void importTemplate(HttpServletResponse response)
     {
@@ -137,7 +137,7 @@ public class CustomerController extends BaseController
             } catch (Exception e) {
                 return AjaxResult.error("用户未登录或登录已过期，请重新登录");
             }
-            
+
             if (currentUserId == null) {
                 return AjaxResult.error("无法获取当前用户信息，请重新登录");
             }

@@ -24,7 +24,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 
 /**
  * 任务Controller
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -38,7 +38,7 @@ public class TaskController extends BaseController
     /**
      * 查询任务列表
      */
-    @PreAuthorize("@ss.hasPermi('system:task:list')")
+//    @PreAuthorize("@ss.hasPermi('system:task:list')")
     @GetMapping("/list")
     public TableDataInfo list(Task task)
     {
@@ -50,7 +50,7 @@ public class TaskController extends BaseController
     /**
      * 导出任务列表
      */
-    @PreAuthorize("@ss.hasPermi('system:task:export')")
+//    @PreAuthorize("@ss.hasPermi('system:task:export')")
     @Log(title = "任务", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
     public void export(HttpServletResponse response, Task task)
@@ -63,7 +63,7 @@ public class TaskController extends BaseController
     /**
      * 获取任务详细信息
      */
-    @PreAuthorize("@ss.hasPermi('system:task:query')")
+//    @PreAuthorize("@ss.hasPermi('system:task:query')")
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
@@ -73,7 +73,7 @@ public class TaskController extends BaseController
     /**
      * 新增任务
      */
-    @PreAuthorize("@ss.hasPermi('system:task:add')")
+//    @PreAuthorize("@ss.hasPermi('system:task:add')")
     @Log(title = "任务", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody Task task)
@@ -86,7 +86,7 @@ public class TaskController extends BaseController
     /**
      * 修改任务
      */
-    @PreAuthorize("@ss.hasPermi('system:task:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:task:edit')")
     @Log(title = "任务", businessType = BusinessType.UPDATE)
     @PutMapping
     public AjaxResult edit(@RequestBody Task task)
@@ -97,7 +97,7 @@ public class TaskController extends BaseController
     /**
      * 删除任务
      */
-    @PreAuthorize("@ss.hasPermi('system:task:remove')")
+//    @PreAuthorize("@ss.hasPermi('system:task:remove')")
     @Log(title = "任务", businessType = BusinessType.DELETE)
 	@DeleteMapping("/{ids}")
     public AjaxResult remove(@PathVariable Long[] ids)

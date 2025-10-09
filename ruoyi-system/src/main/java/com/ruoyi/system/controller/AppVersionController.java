@@ -18,9 +18,12 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.system.domain.AppVersion;
+import com.ruoyi.system.domain.AppUpdateHistory;
 import com.ruoyi.system.service.IAppVersionService;
+import com.ruoyi.system.service.IAppUpdateHistoryService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.page.TableDataInfo;
+import com.ruoyi.common.utils.SecurityUtils;
 
 /**
  * 应用版本管理Controller
@@ -34,6 +37,9 @@ public class AppVersionController extends BaseController
 {
     @Autowired
     private IAppVersionService appVersionService;
+
+    @Autowired
+    private IAppUpdateHistoryService appUpdateHistoryService;
 
     /**
      * 查询应用版本管理列表
@@ -105,17 +111,46 @@ public class AppVersionController extends BaseController
 
     /**
      * 检查版本更新（移动端调用，无需权限）
+     * 会检查用户的安装历史，避免WGT热更新后重复提示
+     * 支持未登录状态下的版本检查
      */
     @GetMapping("/check")
     public AjaxResult checkUpdate(@RequestParam String platform, @RequestParam Integer versionCode)
     {
-        AppVersion appVersion = appVersionService.checkUpdate(platform, versionCode);
-
-        if (appVersion == null) {
+        // 获取服务器最新版本
+        AppVersion latestVersion = appVersionService.getLatestVersion(platform);
+        
+        if (latestVersion == null) {
+            return AjaxResult.success("暂无可用版本", null);
+        }
+        
+        // 确定用户实际的版本号：优先使用安装历史中的版本号，否则使用客户端传来的基座版本号
+        Integer actualVersionCode = versionCode;
+        
+        // 尝试获取当前用户ID（未登录时可能获取失败）
+        try {
+            Long userId = SecurityUtils.getUserId();
+            
+            // 查询用户的安装历史
+            AppUpdateHistory userHistory = appUpdateHistoryService.selectLatestByUserId(userId);
+            
+            if (userHistory != null && userHistory.getVersionCode() != null) {
+                // 用户曾通过WGT或整包更新安装过新版本，使用数据库记录的版本号
+                actualVersionCode = userHistory.getVersionCode();
+            }
+        } catch (Exception e) {
+            // 用户未登录或获取用户ID失败，使用客户端传来的版本号进行比较
+            // 这是正常情况，不需要记录错误日志
+        }
+        
+        // 比较服务器最新版本和用户实际版本
+        if (latestVersion.getVersionCode() <= actualVersionCode) {
+            // 已是最新版本
             return AjaxResult.success("已是最新版本", null);
         }
-
-        return AjaxResult.success("发现新版本", appVersion);
+        
+        // 发现新版本
+        return AjaxResult.success("发现新版本", latestVersion);
     }
 
     /**

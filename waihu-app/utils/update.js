@@ -4,10 +4,12 @@
  */
 
 import { checkVersion } from '@/api/version.js'
+import { getLatestVersion, recordInstall } from '@/api/updateHistory.js'
 import { BASE_URL } from '@/utils/request.js'
 
 /**
  * 检查更新
+ * 后端已处理用户安装历史，避免WGT热更新后重复提示
  */
 export function checkUpdate() {
 	// #ifdef APP-PLUS
@@ -31,28 +33,30 @@ export function checkUpdate() {
 			console.log('请求地址: /app/version/check')
 			
 			// 调用后端接口检查更新
+			// 后端会自动检查用户的安装历史记录，返回准确的更新信息
 			checkVersion(requestParams).then(res => {
 				console.log('检查更新响应成功:', JSON.stringify(res))
+				
+				// 如果后端返回code=200但没有data，说明已是最新版本
+				if (res.code === 200 && !res.data) {
+					console.log('后端返回：已是最新版本（无更新数据）')
+					resolve({
+						needUpdate: false,
+						message: res.msg || '已是最新版本'
+					})
+					return
+				}
+				
+				// 后端返回了更新信息，说明有新版本
 				if (res.code === 200 && res.data) {
 					const updateInfo = res.data
-					console.log('解析更新信息:', JSON.stringify(updateInfo))
+					console.log('发现新版本:', JSON.stringify(updateInfo))
+					console.log('服务器版本:', updateInfo.versionName, '(', updateInfo.versionCode, ')')
 					
-					// 判断是否需要更新
-					if (updateInfo.versionCode > currentVersionCode) {
-						console.log('发现新版本，需要更新')
-						console.log('服务器版本号:', updateInfo.versionCode, '当前版本号:', currentVersionCode)
-						resolve({
-							needUpdate: true,
-							...updateInfo
-						})
-					} else {
-						console.log('已是最新版本，无需更新')
-						console.log('服务器版本号:', updateInfo.versionCode, '当前版本号:', currentVersionCode)
-						resolve({
-							needUpdate: false,
-							message: '已是最新版本'
-						})
-					}
+					resolve({
+						needUpdate: true,
+						...updateInfo
+					})
 				} else {
 					console.error('响应格式错误:', JSON.stringify(res))
 					reject(new Error('检查更新失败: ' + (res.msg || '响应格式错误')))
@@ -135,6 +139,19 @@ export function updateWgt(updateInfo, onProgress) {
 					try {
 						uni.setStorageSync('APP_JUST_UPDATED', 'true')
 						console.log('已设置更新标记')
+						
+						// 记录已安装的版本号到数据库（重要：避免WGT更新后重复提示）
+						recordInstall({
+							versionCode: updateInfo.versionCode,
+							versionName: updateInfo.versionName,
+							platform: plus.os.name,
+							updateType: 'wgt',
+							deviceInfo: plus.os.name + ' ' + plus.os.version
+						}).then(() => {
+							console.log('已记录安装版本到数据库:', updateInfo.versionCode)
+						}).catch(err => {
+							console.error('记录安装版本失败:', err)
+						})
 					} catch (e) {
 						console.error('设置更新标记失败:', e)
 					}
@@ -280,6 +297,20 @@ export function updateFull(updateInfo, onProgress) {
 				// 安装应用
 				plus.runtime.install(download.filename, {}, () => {
 					console.log('========== 整包安装成功 ==========')
+					
+					// 记录已安装的版本号到数据库
+					recordInstall({
+						versionCode: updateInfo.versionCode,
+						versionName: updateInfo.versionName,
+						platform: plus.os.name,
+						updateType: 'full',
+						deviceInfo: plus.os.name + ' ' + plus.os.version
+					}).then(() => {
+						console.log('已记录整包安装版本到数据库:', updateInfo.versionCode)
+					}).catch(err => {
+						console.error('记录安装版本失败:', err)
+					})
+					
 					resolve()
 				}, (error) => {
 					console.error('========== 整包安装失败 ==========')

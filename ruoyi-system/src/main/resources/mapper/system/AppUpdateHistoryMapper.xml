@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.AppUpdateHistoryMapper">
+    
+    <resultMap type="AppUpdateHistory" id="AppUpdateHistoryResult">
+        <result property="id"    column="id"    />
+        <result property="userId"    column="user_id"    />
+        <result property="userName"    column="user_name"    />
+        <result property="versionCode"    column="version_code"    />
+        <result property="versionName"    column="version_name"    />
+        <result property="platform"    column="platform"    />
+        <result property="updateType"    column="update_type"    />
+        <result property="installTime"    column="install_time"    />
+        <result property="deviceInfo"    column="device_info"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectAppUpdateHistoryVo">
+        select id, user_id, user_name, version_code, version_name, platform, update_type, install_time, device_info, create_by, create_time from app_update_history
+    </sql>
+
+    <select id="selectAppUpdateHistoryList" parameterType="AppUpdateHistory" resultMap="AppUpdateHistoryResult">
+        <include refid="selectAppUpdateHistoryVo"/>
+        <where>  
+            <if test="userId != null "> and user_id = #{userId}</if>
+            <if test="userName != null  and userName != ''"> and user_name like concat('%', #{userName}, '%')</if>
+            <if test="versionCode != null "> and version_code = #{versionCode}</if>
+            <if test="versionName != null  and versionName != ''"> and version_name = #{versionName}</if>
+            <if test="platform != null  and platform != ''"> and platform = #{platform}</if>
+            <if test="updateType != null  and updateType != ''"> and update_type = #{updateType}</if>
+            <if test="installTime != null "> and install_time = #{installTime}</if>
+        </where>
+        order by install_time desc
+    </select>
+    
+    <select id="selectAppUpdateHistoryById" parameterType="Long" resultMap="AppUpdateHistoryResult">
+        <include refid="selectAppUpdateHistoryVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectLatestByUserId" parameterType="Long" resultMap="AppUpdateHistoryResult">
+        <include refid="selectAppUpdateHistoryVo"/>
+        where user_id = #{userId}
+        order by install_time desc
+        limit 1
+    </select>
+        
+    <insert id="insertAppUpdateHistory" parameterType="AppUpdateHistory" useGeneratedKeys="true" keyProperty="id">
+        insert into app_update_history
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="userId != null">user_id,</if>
+            <if test="userName != null">user_name,</if>
+            <if test="versionCode != null">version_code,</if>
+            <if test="versionName != null">version_name,</if>
+            <if test="platform != null">platform,</if>
+            <if test="updateType != null">update_type,</if>
+            <if test="installTime != null">install_time,</if>
+            <if test="deviceInfo != null">device_info,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="userId != null">#{userId},</if>
+            <if test="userName != null">#{userName},</if>
+            <if test="versionCode != null">#{versionCode},</if>
+            <if test="versionName != null">#{versionName},</if>
+            <if test="platform != null">#{platform},</if>
+            <if test="updateType != null">#{updateType},</if>
+            <if test="installTime != null">#{installTime},</if>
+            <if test="deviceInfo != null">#{deviceInfo},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAppUpdateHistory" parameterType="AppUpdateHistory">
+        update app_update_history
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="userId != null">user_id = #{userId},</if>
+            <if test="userName != null">user_name = #{userName},</if>
+            <if test="versionCode != null">version_code = #{versionCode},</if>
+            <if test="versionName != null">version_name = #{versionName},</if>
+            <if test="platform != null">platform = #{platform},</if>
+            <if test="updateType != null">update_type = #{updateType},</if>
+            <if test="installTime != null">install_time = #{installTime},</if>
+            <if test="deviceInfo != null">device_info = #{deviceInfo},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAppUpdateHistoryById" parameterType="Long">
+        delete from app_update_history where id = #{id}
+    </delete>
+
+    <delete id="deleteAppUpdateHistoryByIds" parameterType="String">
+        delete from app_update_history where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>
+

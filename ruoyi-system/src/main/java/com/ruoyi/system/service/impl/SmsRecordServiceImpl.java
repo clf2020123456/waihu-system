@@ -6,6 +6,7 @@ import java.util.Map;
 import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.utils.DateUtils;
+import com.ruoyi.common.utils.SecurityUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.SmsRecordMapper;
@@ -16,12 +17,12 @@ import com.ruoyi.system.service.ISmsRecordService;
 
 /**
  * 短信记录Service业务层处理
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
 @Service
-public class SmsRecordServiceImpl implements ISmsRecordService 
+public class SmsRecordServiceImpl implements ISmsRecordService
 {
     @Autowired
     private SmsRecordMapper smsRecordMapper;
@@ -31,7 +32,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 查询短信记录
-     * 
+     *
      * @param id 短信记录主键
      * @return 短信记录
      */
@@ -43,7 +44,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 查询短信记录列表
-     * 
+     *
      * @param smsRecord 短信记录
      * @return 短信记录
      */
@@ -55,20 +56,29 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 新增短信记录
-     * 
+     *
      * @param smsRecord 短信记录
      * @return 结果
      */
     @Override
     public int insertSmsRecord(SmsRecord smsRecord)
     {
+        // 如果没有设置userId，则使用当前登录用户ID
+        if (smsRecord.getUserId() == null) {
+            try {
+                Long currentUserId = SecurityUtils.getUserId();
+                smsRecord.setUserId(currentUserId);
+            } catch (Exception e) {
+                // 如果获取不到当前用户ID（如后台任务），保持为null
+            }
+        }
         smsRecord.setCreateTime(DateUtils.getNowDate());
         return smsRecordMapper.insertSmsRecord(smsRecord);
     }
 
     /**
      * 修改短信记录
-     * 
+     *
      * @param smsRecord 短信记录
      * @return 结果
      */
@@ -81,7 +91,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 批量删除短信记录
-     * 
+     *
      * @param ids 需要删除的短信记录主键
      * @return 结果
      */
@@ -93,7 +103,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 删除短信记录信息
-     * 
+     *
      * @param id 短信记录主键
      * @return 结果
      */
@@ -105,7 +115,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 根据当前用户应用数据权限
-     * 
+     *
      * @param smsRecord 短信记录查询对象
      * @param currentUserId 当前用户ID
      * @return 应用权限后的短信记录查询对象
@@ -122,28 +132,35 @@ public class SmsRecordServiceImpl implements ISmsRecordService
         // 获取用户角色
         List<SysRole> roles = currentUser.getRoles();
         if (roles == null || roles.isEmpty()) {
-            // 没有角色，只能看到自己的短信记录
-            List<Long> userIds = new ArrayList<>();
-            userIds.add(currentUserId);
-            smsRecord.getParams().put("dataPermissionUserIds", userIds);
+            // 没有角色，只能看到自己创建的短信记录
+            smsRecord.getParams().put("dataPermissionUserId", currentUserId);
             return smsRecord;
         }
 
         // 判断用户角色
         boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
         boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
-        boolean isSalesman = roles.stream().anyMatch(role -> role.getRoleId() == 2L);
 
         if (isCompanyManager) {
-            // 公司管理员：查看所属公司下的所有短信记录（通过groupUserId = 当前用户ID）
-            smsRecord.getParams().put("dataPermissionGroupUserId", currentUserId);
-        } 
-        else if (isMinister) {
-            // 部长：查看自己部门及下属业务员的所有短信记录
-            // 需要查询自己和所有parentUserId = 当前用户ID的业务员
+            // 公司管理员：查看公司下所有用户创建的短信记录
+            // 查询所有 groupUserId = 当前用户ID 的用户
+            SysUser queryUser = new SysUser();
+            queryUser.setCompanyUserId(currentUserId);
+            List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
+
             List<Long> userIds = new ArrayList<>();
             userIds.add(currentUserId); // 加入自己
-            
+            for (SysUser user : companyUsers) {
+                userIds.add(user.getUserId());
+            }
+
+            smsRecord.getParams().put("dataPermissionUserIds", userIds);
+        }
+        else if (isMinister) {
+            // 部长：查看自己和下属业务员创建的短信记录
+            List<Long> userIds = new ArrayList<>();
+            userIds.add(currentUserId); // 加入自己
+
             // 查询所有下属业务员（parentUserId = 当前用户ID）
             SysUser queryUser = new SysUser();
             queryUser.setParentUserId(currentUserId);
@@ -151,21 +168,12 @@ public class SmsRecordServiceImpl implements ISmsRecordService
             for (SysUser subordinate : subordinates) {
                 userIds.add(subordinate.getUserId());
             }
-            
-            // 使用短信记录的params来传递用户ID列表
-            smsRecord.getParams().put("dataPermissionUserIds", userIds);
-        } 
-        else if (isSalesman) {
-            // 业务员：只能查看自己的短信记录（userId = 当前用户ID）
-            List<Long> userIds = new ArrayList<>();
-            userIds.add(currentUserId);
+
             smsRecord.getParams().put("dataPermissionUserIds", userIds);
         }
         else {
-            // 其他角色，只能看到自己的短信记录
-            List<Long> userIds = new ArrayList<>();
-            userIds.add(currentUserId);
-            smsRecord.getParams().put("dataPermissionUserIds", userIds);
+            // 业务员及其他角色：只能查看自己创建的短信记录
+            smsRecord.getParams().put("dataPermissionUserId", currentUserId);
         }
 
         return smsRecord;
@@ -173,7 +181,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 查询短信统计数据
-     * 
+     *
      * @param params 查询参数
      * @return 统计数据
      */
@@ -185,7 +193,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 应用统计数据权限
-     * 
+     *
      * @param params 统计查询参数
      * @param currentUserId 当前用户ID
      * @param companyUserId 筛选的公司管理员ID
@@ -215,23 +223,29 @@ public class SmsRecordServiceImpl implements ISmsRecordService
         // 判断用户角色
         boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
         boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
-        boolean isSalesman = roles.stream().anyMatch(role -> role.getRoleId() == 2L);
 
         if (isCompanyManager) {
-            // 公司管理员：查看所属公司下的统计数据
+            // 公司管理员：查看公司下所有用户的统计数据
             if (ministerUserId != null) {
                 // 筛选了部长，查看该部长和其下属
                 params = getMinisterAndSubordinatesIds(params, ministerUserId);
             } else if (salesmanUserId != null) {
                 // 筛选了业务员，查看该业务员
-                List<Long> userIds = new ArrayList<>();
-                userIds.add(salesmanUserId);
-                params.put("dataPermissionUserIds", userIds);
+                params.put("dataPermissionUserId", salesmanUserId);
             } else {
-                // 没有筛选，查看整个公司
-                params.put("dataPermissionGroupUserId", currentUserId);
+                // 没有筛选，查看整个公司所有用户
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(currentUserId);
+                List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
+
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(currentUserId); // 加入自己
+                for (SysUser user : companyUsers) {
+                    userIds.add(user.getUserId());
+                }
+                params.put("dataPermissionUserIds", userIds);
             }
-        } 
+        }
         else if (isMinister) {
             // 部长：查看自己和下属业务员的统计数据
             if (salesmanUserId != null) {
@@ -239,9 +253,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
                 SysUser salesmanUser = userMapper.selectUserById(salesmanUserId);
                 if (salesmanUser != null && currentUserId.equals(salesmanUser.getParentUserId())) {
                     // 是自己的下属，允许查看
-                    List<Long> userIds = new ArrayList<>();
-                    userIds.add(salesmanUserId);
-                    params.put("dataPermissionUserIds", userIds);
+                    params.put("dataPermissionUserId", salesmanUserId);
                 } else {
                     // 不是自己的下属，只能看到自己和自己的下属
                     params = getMinisterAndSubordinatesIds(params, currentUserId);
@@ -250,18 +262,10 @@ public class SmsRecordServiceImpl implements ISmsRecordService
                 // 没有筛选，查看自己和所有下属
                 params = getMinisterAndSubordinatesIds(params, currentUserId);
             }
-        } 
-        else if (isSalesman) {
-            // 业务员：只能查看自己的统计数据，忽略所有筛选条件
-            List<Long> userIds = new ArrayList<>();
-            userIds.add(currentUserId);
-            params.put("dataPermissionUserIds", userIds);
         }
         else {
-            // 其他角色，只能看到自己的统计数据
-            List<Long> userIds = new ArrayList<>();
-            userIds.add(currentUserId);
-            params.put("dataPermissionUserIds", userIds);
+            // 业务员及其他角色：只能查看自己的统计数据，忽略所有筛选条件
+            params.put("dataPermissionUserId", currentUserId);
         }
 
         return params;
@@ -269,7 +273,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     /**
      * 获取部长和下属业务员的ID列表
-     * 
+     *
      * @param params 参数Map
      * @param ministerUserId 部长用户ID
      * @return 包含用户ID列表的参数Map
@@ -279,7 +283,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
     {
         List<Long> userIds = new ArrayList<>();
         userIds.add(ministerUserId); // 加入部长自己
-        
+
         // 查询所有下属业务员（parentUserId = 部长用户ID）
         SysUser queryUser = new SysUser();
         queryUser.setParentUserId(ministerUserId);
@@ -287,7 +291,7 @@ public class SmsRecordServiceImpl implements ISmsRecordService
         for (SysUser subordinate : subordinates) {
             userIds.add(subordinate.getUserId());
         }
-        
+
         params.put("dataPermissionUserIds", userIds);
         return params;
     }

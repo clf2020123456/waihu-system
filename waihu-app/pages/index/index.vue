@@ -286,7 +286,7 @@
 </template>
 
 <script>
-		import { get, post, put, BASE_URL } from '@/utils/request.js';
+		import { get, post, put, del, BASE_URL } from '@/utils/request.js';
 import { getTaskCustomerList } from '@/api/task.js';
 import callRecordApi from '@/api/callRecord.js';
 import smsRecordApi from '@/api/smsRecord.js';
@@ -790,6 +790,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					
 				// 显示悬浮窗（传入客户名称、电话、消费金额、备注）
 				this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.consumptionAmount, customer.remark);
+				
+				// 上报实时通话状态到服务器
+				this.reportActiveCall(customer, taskId, task);
 					
 					// 使用plus.device.dial进行拨号（Android App端）
 					try {
@@ -814,6 +817,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 							// 关闭悬浮窗
 							this.closeFloatingWindow();
 							
+							// 清除实时通话状态
+							this.clearActiveCall();
+							
 							onCallEnd();
 						}, customer, taskId, task);
 						
@@ -823,6 +829,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						
 						// 关闭悬浮窗
 						this.closeFloatingWindow();
+						
+						// 清除实时通话状态
+						this.clearActiveCall();
 						
 						onCallEnd();
 					}
@@ -1124,6 +1133,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						setTimeout(async () => {
 							await this.searchCallRecordingFile(callRecord);
 							
+							// 清除实时通话状态
+							this.clearActiveCall();
+							
 							// 检查是否需要打标签
 							if (task && task.enableTagging === '1') {
 								// 显示标签选择器
@@ -1185,6 +1197,9 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						// 延迟3秒后查找系统录音文件
 						setTimeout(async () => {
 							await this.searchCallRecordingFile(callRecord);
+							
+							// 清除实时通话状态
+							this.clearActiveCall();
 							
 							// 检查是否需要打标签
 							if (task && task.enableTagging === '1') {
@@ -2001,29 +2016,75 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					});
 				},
 				
-				// 加载电话状态标签
-				async loadPhoneStatusTags() {
-					try {
-						const response = await get('/system/dict/data/type/phone_status', {}, {
-							showLoading: false
-						});
-						this.phoneStatusTags = response.data || [];
-					} catch (error) {
-						console.error('加载电话状态标签失败:', error);
+			// 加载电话状态标签
+			async loadPhoneStatusTags() {
+				try {
+					const response = await get('/system/dict/data/type/phone_status', {}, {
+						showLoading: false
+					});
+					console.log('电话状态标签API响应:', response);
+					// 若依字典接口返回的是 data 数组（不是 rows）
+					const tags = response.data || response.rows || response || [];
+					console.log('电话状态标签数据:', tags);
+					
+					// 如果API返回了数据，使用API数据
+					if (tags && tags.length > 0) {
+						this.phoneStatusTags = tags;
+					} else {
+						// 如果API没有返回数据，使用默认标签
+						console.warn('API未返回电话状态标签，使用默认标签');
+						this.phoneStatusTags = [
+							{ dictLabel: '未拨号', dictValue: '未拨号' },
+							{ dictLabel: '已拨号', dictValue: '已拨号' },
+							{ dictLabel: '已接通', dictValue: '已接通' },
+							{ dictLabel: '占线', dictValue: '占线' },
+							{ dictLabel: '无人接听', dictValue: '无人接听' },
+							{ dictLabel: '已挂断', dictValue: '已挂断' },
+							{ dictLabel: '空号', dictValue: '空号' },
+							{ dictLabel: '关机', dictValue: '关机' }
+						];
 					}
-				},
-				
-				// 加载用户自定义标签
-				async loadUserDefinedTags() {
-					try {
-						const response = await get('/system/userDefinedTag/tagsByUser', {}, {
-							showLoading: false
-						});
-						this.userDefinedTags = response.data || [];
-					} catch (error) {
-						console.error('加载用户自定义标签失败:', error);
+					console.log('最终电话状态标签列表:', this.phoneStatusTags);
+				} catch (error) {
+					console.error('加载电话状态标签失败:', error);
+					// 出错时使用默认标签
+					this.phoneStatusTags = [
+						{ dictLabel: '未拨号', dictValue: '未拨号' },
+						{ dictLabel: '已拨号', dictValue: '已拨号' },
+						{ dictLabel: '已接通', dictValue: '已接通' },
+						{ dictLabel: '占线', dictValue: '占线' },
+						{ dictLabel: '无人接听', dictValue: '无人接听' },
+						{ dictLabel: '已挂断', dictValue: '已挂断' },
+						{ dictLabel: '空号', dictValue: '空号' },
+						{ dictLabel: '关机', dictValue: '关机' }
+					];
+				}
+			},
+			
+			// 加载用户自定义标签
+			async loadUserDefinedTags() {
+				try {
+					const response = await get('/system/userDefinedTag/tagsByUser', {}, {
+						showLoading: false
+					});
+					console.log('用户自定义标签API响应:', response);
+					// 尝试不同的字段名
+					const tags = response.data || response.rows || response || [];
+					console.log('用户自定义标签数据:', tags);
+					
+					// 确保是数组格式
+					if (Array.isArray(tags)) {
+						this.userDefinedTags = tags;
+					} else {
+						console.warn('用户自定义标签数据格式不正确');
+						this.userDefinedTags = [];
 					}
-				},
+					console.log('最终用户自定义标签列表:', this.userDefinedTags);
+				} catch (error) {
+					console.error('加载用户自定义标签失败:', error);
+					this.userDefinedTags = [];
+				}
+			},
 				
 				// 选择标签
 				selectTag(tagName) {
@@ -2645,15 +2706,49 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 				console.log('✅ App内悬浮窗已显示');
 			},
 				
-				// 关闭悬浮窗（App内悬浮窗）
-				closeFloatingWindow() {
-					console.log('🎈 关闭App内悬浮窗');
-					this.floatingWindowVisible = false;
-					console.log('✅ App内悬浮窗已关闭');
+			// 关闭悬浮窗（App内悬浮窗）
+			closeFloatingWindow() {
+				console.log('🎈 关闭App内悬浮窗');
+				this.floatingWindowVisible = false;
+				console.log('✅ App内悬浮窗已关闭');
+			},
+			
+			// 上报实时通话状态到服务器
+			async reportActiveCall(customer, taskId, task) {
+				try {
+					const activeCallData = {
+						customerName: customer.customerName || '未知客户',
+						phone: customer.phone,
+						consumptionAmount: customer.consumptionAmount,
+						remark: customer.remark,
+						callStartTime: new Date(),
+						taskId: taskId,
+						taskName: task ? task.taskName : null
+					};
+					
+					await post('/system/callRecord/activeCall', activeCallData, {
+						showLoading: false
+					});
+					console.log('✅ 实时通话状态已上报到服务器');
+				} catch (error) {
+					console.error('❌ 上报实时通话状态失败:', error);
 				}
+			},
+			
+		// 清除实时通话状态
+		async clearActiveCall() {
+			try {
+				await del('/system/callRecord/activeCall', {}, {
+					showLoading: false
+				});
+				console.log('✅ 实时通话状态已清除');
+			} catch (error) {
+				console.error('❌ 清除实时通话状态失败:', error);
 			}
 		}
-	</script>
+		}
+	}
+</script>
 
 <style>
 	.container {

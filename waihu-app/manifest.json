@@ -2,8 +2,8 @@
     "name" : "waihu-app",
     "appid" : "__UNI__A05709D",
     "description" : "",
-    "versionName" : "1.0.0",
-    "versionCode" : "101",
+    "versionName" : "1.0.4",
+    "versionCode" : 104,
     "transformPx" : false,
     /* 5+App特有相关 */
     "app-plus" : {
@@ -22,6 +22,7 @@
         "distribute" : {
             /* android打包配置 */
             "android" : {
+                "packagename" : "com.ruoyi.waihu",
                 "abiFilters" : [ "armeabi-v7a", "arm64-v8a" ],
                 "permissions" : [
                     "<uses-permission android:name=\"android.permission.CHANGE_NETWORK_STATE\"/>",

@@ -15,14 +15,14 @@
       <view class="list-header">
         <view class="header-top">
           <text class="list-title">任务客户</text>
-          <text class="list-count">{{ customerList.length }} 位客户</text>
+          <text class="list-count">共 {{ total }} 位 · 当前页 {{ customerList.length }} 位</text>
         </view>
         
         <!-- 拨号进度 -->
         <view class="call-progress">
           <view class="progress-info">
             <text class="progress-label">拨号进度</text>
-            <text class="progress-stats">{{ dialedCount }}/{{ customerList.length }} ({{ progressPercentage }}%)</text>
+            <text class="progress-stats">{{ totalDialedCount }}/{{ total }} ({{ progressPercentage }}%)</text>
           </view>
           <view class="progress-bar-container">
             <view class="progress-bar" :style="{ width: progressPercentage + '%' }"></view>
@@ -61,6 +61,42 @@
               </button>
             </view>
           </view>
+        </view>
+      </view>
+      
+      <!-- 分页控件 -->
+      <view v-if="total > 0" class="pagination">
+        <view class="pagination-info">
+          <text class="page-stats">共 {{ total }} 条 · 第 {{ pageNum }}/{{ totalPages }} 页</text>
+        </view>
+        <view class="pagination-controls">
+          <button 
+            class="page-btn" 
+            :class="{ disabled: pageNum <= 1 }" 
+            :disabled="pageNum <= 1"
+            @click="prevPage"
+          >
+            上页
+          </button>
+          <view class="page-numbers">
+            <view 
+              v-for="page in getPageNumbers()" 
+              :key="page"
+              class="page-number"
+              :class="{ active: page === pageNum, ellipsis: page === '...' }"
+              @click="page !== '...' && goToPage(page)"
+            >
+              <text>{{ page }}</text>
+            </view>
+          </view>
+          <button 
+            class="page-btn" 
+            :class="{ disabled: pageNum >= totalPages }" 
+            :disabled="pageNum >= totalPages"
+            @click="nextPage"
+          >
+            下页
+          </button>
         </view>
       </view>
     </view>
@@ -162,23 +198,24 @@ export default {
       currentCallRecord: null, // 当前通话记录
       selectedTag: '', // 当前选择的标签
       phoneStatusTags: [], // 电话状态标签列表
-      userDefinedTags: [] // 用户自定义标签列表
+      userDefinedTags: [], // 用户自定义标签列表
+      // 分页相关
+      pageNum: 1, // 当前页码
+      pageSize: 10, // 每页显示数量
+      total: 0, // 总记录数
+      totalDialedCount: 0 // 总的已拨打数量
     };
   },
   computed: {
-    // 计算已拨打数量（基于客户标签状态）
-    dialedCount() {
-      if (!this.customerList || this.customerList.length === 0) return 0;
-      // 统计标签不为空且不为"未拨号"或"无标签"的客户数量
-      return this.customerList.filter(customer => {
-        const tag = customer.tags;
-        return tag && tag !== '未拨号' && tag !== '无标签' && tag.trim() !== '';
-      }).length;
-    },
-    // 计算拨号进度百分比
+    // 计算拨号进度百分比（基于总的已拨打数量）
     progressPercentage() {
-      if (this.customerList.length === 0) return 0;
-      return Math.floor((this.dialedCount / this.customerList.length) * 100);
+      if (this.total === 0) return 0;
+      const percentage = (this.totalDialedCount / this.total) * 100;
+      return Math.min(100, Math.max(0, Math.round(percentage))); // 保证在0-100之间
+    },
+    // 计算总页数
+    totalPages() {
+      return Math.ceil(this.total / this.pageSize);
     }
   },
   onShow() {
@@ -202,27 +239,8 @@ export default {
     this.loadUserDefinedTags();
     
     if (this.taskId) {
-      // 保存原始方法实现但添加Promise支持
-      const originalLoadMethod = async () => {
-        this.loading = true;
-        try {
-          const response = await getTaskCustomerList(this.taskId);
-          this.customerList = response.rows || [];
-          return this.customerList;
-        } catch (error) {
-          console.error('加载客户列表失败:', error);
-          uni.showToast({
-            title: error.message || '加载失败',
-            icon: 'none',
-            duration: 1000
-          });
-          throw error;
-        } finally {
-          this.loading = false;
-        }
-      };
-      
-      originalLoadMethod().then(() => {
+      // 加载客户列表
+      this.loadCustomerList().then(() => {
         // 加载完客户列表后，如果需要自动拨号，则启动一键拨号
         if (autoCall) {
           this.startAutoCall();
@@ -235,8 +253,15 @@ export default {
     async loadCustomerList() {
       this.loading = true;
       try {
-        const response = await getTaskCustomerList(this.taskId);
+        const response = await getTaskCustomerList(this.taskId, {
+          pageNum: this.pageNum,
+          pageSize: this.pageSize
+        });
         this.customerList = response.rows || [];
+        this.total = response.total || 0;
+        
+        // 统计总的已拨打数量（需要获取所有客户的标签状态）
+        await this.loadDialedCount();
       } catch (error) {
         console.error('加载客户列表失败:', error);
         uni.showToast({
@@ -246,6 +271,33 @@ export default {
         });
       } finally {
         this.loading = false;
+      }
+    },
+    
+    // 加载已拨打数量统计
+    async loadDialedCount() {
+      try {
+        // 获取所有客户数据用于统计（使用较大的pageSize确保获取所有数据）
+        const response = await getTaskCustomerList(this.taskId, {
+          pageNum: 1,
+          pageSize: 10000 // 使用较大的值获取所有记录
+        });
+        const allCustomers = response.rows || [];
+        
+        // 统计标签不为空且不为"未拨号"或"无标签"的客户数量
+        this.totalDialedCount = allCustomers.filter(customer => {
+          const tag = customer.tags;
+          // 只要有标签且不是这些默认值就算已拨打
+          return tag && 
+                 tag.trim() !== '' && 
+                 tag !== '未拨号' && 
+                 tag !== '无标签';
+        }).length;
+        
+        console.log('已拨打统计:', this.totalDialedCount, '总数:', this.total, '百分比:', this.progressPercentage);
+      } catch (error) {
+        console.error('加载已拨打数量统计失败:', error);
+        this.totalDialedCount = 0;
       }
     },
     
@@ -799,6 +851,9 @@ export default {
           this.customerList[customerIndex].tags = this.selectedTag;
         }
         
+        // 重新加载已拨打数量统计
+        await this.loadDialedCount();
+        
         // 关闭弹窗
         this.tagSelectorVisible = false;
         this.selectedTag = '';
@@ -818,6 +873,87 @@ export default {
           duration: 1000
         });
       }
+    },
+    
+    // 上一页
+    prevPage() {
+      if (this.pageNum > 1) {
+        this.pageNum--;
+        this.loadCustomerList();
+        // 滚动到顶部
+        uni.pageScrollTo({
+          scrollTop: 0,
+          duration: 300
+        });
+      }
+    },
+    
+    // 下一页
+    nextPage() {
+      if (this.pageNum < this.totalPages) {
+        this.pageNum++;
+        this.loadCustomerList();
+        // 滚动到顶部
+        uni.pageScrollTo({
+          scrollTop: 0,
+          duration: 300
+        });
+      }
+    },
+    
+    // 跳转到指定页
+    goToPage(page) {
+      if (page >= 1 && page <= this.totalPages && page !== this.pageNum) {
+        this.pageNum = page;
+        this.loadCustomerList();
+        // 滚动到顶部
+        uni.pageScrollTo({
+          scrollTop: 0,
+          duration: 300
+        });
+      }
+    },
+    
+    // 生成页码数组（显示当前页前后各2页）
+    getPageNumbers() {
+      const pages = [];
+      const total = this.totalPages;
+      const current = this.pageNum;
+      
+      if (total <= 7) {
+        // 总页数小于等于7，全部显示
+        for (let i = 1; i <= total; i++) {
+          pages.push(i);
+        }
+      } else {
+        // 总页数大于7，显示省略号
+        if (current <= 4) {
+          // 当前页靠前
+          for (let i = 1; i <= 5; i++) {
+            pages.push(i);
+          }
+          pages.push('...');
+          pages.push(total);
+        } else if (current >= total - 3) {
+          // 当前页靠后
+          pages.push(1);
+          pages.push('...');
+          for (let i = total - 4; i <= total; i++) {
+            pages.push(i);
+          }
+        } else {
+          // 当前页在中间
+          pages.push(1);
+          pages.push('...');
+          for (let i = current - 1; i <= current + 1; i++) {
+            pages.push(i);
+          }
+          pages.push('...');
+          pages.push(total);
+        }
+      }
+      
+      return pages;
     }
   }
 };
@@ -1501,6 +1637,106 @@ export default {
   
   .tag-selector-footer .confirm-btn:active {
     opacity: 0.9;
+  }
+  
+  /* 分页样式 */
+  .pagination {
+    padding: 32rpx;
+    background: rgba(255, 255, 255, 0.95);
+    border-top: 2rpx solid rgba(102, 126, 234, 0.1);
+  }
+  
+  .pagination-info {
+    text-align: center;
+    margin-bottom: 20rpx;
+  }
+  
+  .page-stats {
+    font-size: 26rpx;
+    color: #7f8c8d;
+    font-weight: 500;
+  }
+  
+  .pagination-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16rpx;
+  }
+  
+  .page-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+    padding: 8rpx 20rpx;
+    border-radius: 12rpx;
+    font-size: 22rpx;
+    font-weight: 600;
+    border: none;
+    box-shadow: 0 4rpx 12rpx rgba(102, 126, 234, 0.3);
+    transition: all 0.3s ease;
+  }
+  
+  .page-btn:active {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  
+  .page-btn.disabled {
+    background: linear-gradient(135deg, #bdc3c7 0%, #95a5a6 100%);
+    box-shadow: 0 2rpx 8rpx rgba(149, 165, 166, 0.2);
+    opacity: 0.6;
+  }
+  
+  .page-numbers {
+    display: flex;
+    align-items: center;
+    gap: 8rpx;
+  }
+  
+  .page-number {
+    min-width: 56rpx;
+    height: 56rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(102, 126, 234, 0.08);
+    border-radius: 12rpx;
+    font-size: 24rpx;
+    color: #2c3e50;
+    font-weight: 500;
+    transition: all 0.3s ease;
+    cursor: pointer;
+  }
+  
+  .page-number text {
+    font-size: 24rpx;
+    color: #2c3e50;
+  }
+  
+  .page-number.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    box-shadow: 0 4rpx 12rpx rgba(102, 126, 234, 0.3);
+    transform: scale(1.1);
+  }
+  
+  .page-number.active text {
+    color: #ffffff;
+    font-weight: bold;
+  }
+  
+  .page-number.ellipsis {
+    background: transparent;
+    cursor: default;
+    min-width: 40rpx;
+  }
+  
+  .page-number.ellipsis text {
+    color: #7f8c8d;
+  }
+  
+  .page-number:not(.ellipsis):not(.active):active {
+    transform: scale(0.95);
+    background: rgba(102, 126, 234, 0.15);
   }
   
   /* 响应式优化 */

@@ -23,7 +23,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
 
 /**
  * 任务客户关联Controller
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -37,7 +37,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 查询任务客户关联列表
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:list')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:list')")
     @GetMapping("/list")
     public TableDataInfo list(TaskCustomerRelation taskCustomerRelation)
     {
@@ -49,7 +49,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 导出任务客户关联列表
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:export')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:export')")
     @Log(title = "任务客户关联", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
     public void export(HttpServletResponse response, TaskCustomerRelation taskCustomerRelation)
@@ -62,7 +62,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 获取任务客户关联详细信息
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:query')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:query')")
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
@@ -72,7 +72,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 新增任务客户关联
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:add')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:add')")
     @Log(title = "任务客户关联", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@RequestBody TaskCustomerRelation taskCustomerRelation)
@@ -83,7 +83,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 修改任务客户关联
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:edit')")
     @Log(title = "任务客户关联", businessType = BusinessType.UPDATE)
     @PutMapping
     public AjaxResult edit(@RequestBody TaskCustomerRelation taskCustomerRelation)
@@ -94,7 +94,7 @@ public class TaskCustomerRelationController extends BaseController
     /**
      * 删除任务客户关联
      */
-    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:remove')")
+//    @PreAuthorize("@ss.hasPermi('system:taskCustomerRelation:remove')")
     @Log(title = "任务客户关联", businessType = BusinessType.DELETE)
 	@DeleteMapping("/{ids}")
     public AjaxResult remove(@PathVariable Long[] ids)

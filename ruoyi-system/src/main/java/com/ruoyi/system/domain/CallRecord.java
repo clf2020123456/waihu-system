@@ -19,6 +19,10 @@ public class CallRecord extends BaseEntity
     /** 通话记录ID */
     private Long id;
 
+    /** 所属用户ID */
+    @Excel(name = "所属用户ID")
+    private Long userId;
+
     /** 关联ID */
     @Excel(name = "关联ID")
     private Long relationId;
@@ -63,6 +67,16 @@ public class CallRecord extends BaseEntity
     public Long getId() 
     {
         return id;
+    }
+
+    public void setUserId(Long userId) 
+    {
+        this.userId = userId;
+    }
+
+    public Long getUserId() 
+    {
+        return userId;
     }
 
     public void setRelationId(Long relationId) 
@@ -159,6 +173,7 @@ public class CallRecord extends BaseEntity
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
             .append("id", getId())
+            .append("userId", getUserId())
             .append("relationId", getRelationId())
             .append("taskId", getTaskId())
             .append("batchNo", getBatchNo())

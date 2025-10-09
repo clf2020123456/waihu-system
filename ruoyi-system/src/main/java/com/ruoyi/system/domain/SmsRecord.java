@@ -19,6 +19,10 @@ public class SmsRecord extends BaseEntity
     /** 短信记录ID */
     private Long id;
 
+    /** 创建用户ID */
+    @Excel(name = "创建用户ID")
+    private Long userId;
+
     /** 关联ID */
     @Excel(name = "关联ID")
     private Long relationId;
@@ -59,6 +63,16 @@ public class SmsRecord extends BaseEntity
     public Long getId() 
     {
         return id;
+    }
+
+    public void setUserId(Long userId) 
+    {
+        this.userId = userId;
+    }
+
+    public Long getUserId() 
+    {
+        return userId;
     }
 
     public void setRelationId(Long relationId) 
@@ -145,6 +159,7 @@ public class SmsRecord extends BaseEntity
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
             .append("id", getId())
+            .append("userId", getUserId())
             .append("relationId", getRelationId())
             .append("taskId", getTaskId())
             .append("batchNo", getBatchNo())

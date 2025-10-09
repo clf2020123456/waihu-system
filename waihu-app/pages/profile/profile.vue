@@ -35,20 +35,25 @@
 							<text class="stats-number">{{ callStats.totalCalls || '0' }}</text>
 							<text class="stats-label">拨号总数</text>
 						</view>
-						<view class="stats-divider"></view>
 						<view class="stats-item">
-							<text class="stats-number success">{{ callStats.answeredCalls || '0' }}</text>
-							<text class="stats-label">接通数</text>
+							<text class="stats-number success">{{ callStats.answeredCount || '0' }}</text>
+							<text class="stats-label">已接听</text>
 						</view>
-						<view class="stats-divider"></view>
 						<view class="stats-item">
-							<text class="stats-number warning">{{ callStats.rejectedCalls || '0' }}</text>
-							<text class="stats-label">未接通</text>
+							<text class="stats-number warning">{{ callStats.unansweredCount || '0' }}</text>
+							<text class="stats-label">未接听</text>
 						</view>
-						<view class="stats-divider"></view>
 						<view class="stats-item">
-							<text class="stats-number">{{ callStats.totalDuration || '0' }}</text>
-							<text class="stats-label">通话时长(分钟)</text>
+							<text class="stats-number danger">{{ callStats.rejectedCount || '0' }}</text>
+							<text class="stats-label">拒接</text>
+						</view>
+						<view class="stats-item">
+							<text class="stats-number info">{{ formatDuration(callStats.totalDuration) }}</text>
+							<text class="stats-label">通话时长</text>
+						</view>
+						<view class="stats-item">
+							<text class="stats-number primary">{{ callStats.uniquePhoneCount || '0' }}</text>
+							<text class="stats-label">通话号码数</text>
 						</view>
 					</view>
 				</view>
@@ -107,10 +112,12 @@
 				
 				// 通话统计信息
 				callStats: {
-					totalDuration: 0,    // 通话总时长(分钟)
-					totalCalls: 0,       // 拨号总数
-					answeredCalls: 0,    // 接听数
-					rejectedCalls: 0     // 拒绝数
+					totalCalls: 0,           // 拨号总数
+					answeredCount: 0,        // 已接听
+					unansweredCount: 0,      // 未接听
+					rejectedCount: 0,        // 拒接
+					totalDuration: 0,        // 通话总时长(秒)
+					uniquePhoneCount: 0      // 通话号码数
 				},
 				
 				// 应用版本号
@@ -156,10 +163,12 @@
 					// 这里可以调用相应的API获取统计信息
 					// 暂时使用模拟数据
 					this.callStats = {
-						totalDuration: 1250,    // 通话总时长(分钟)
-						totalCalls: 156,        // 拨号总数
-						answeredCalls: 98,      // 接听数
-						rejectedCalls: 58       // 拒绝数
+						totalCalls: 156,          // 拨号总数
+						answeredCount: 98,        // 已接听
+						unansweredCount: 35,      // 未接听
+						rejectedCount: 23,        // 拒接
+						totalDuration: 45600,     // 通话总时长(秒) - 约12.7小时
+						uniquePhoneCount: 142     // 通话号码数
 					};
 				} catch (error) {
 					console.error('获取统计信息失败:', error);
@@ -200,6 +209,21 @@
 			getUserInitial() {
 				const name = this.userInfo.nickName || this.userInfo.userName || '用户';
 				return name.charAt(0).toUpperCase();
+			},
+			
+			// 格式化通话时长
+			formatDuration(seconds) {
+				if (!seconds || seconds <= 0) return '0秒';
+				const hours = Math.floor(seconds / 3600);
+				const minutes = Math.floor((seconds % 3600) / 60);
+				const secs = seconds % 60;
+				
+				let result = '';
+				if (hours > 0) result += `${hours}时`;
+				if (minutes > 0) result += `${minutes}分`;
+				if (secs > 0 || result === '') result += `${secs}秒`;
+				
+				return result;
 			},
 			
 		// 跳转到通话记录
@@ -413,23 +437,27 @@
 	}
 	
 	.stats-grid {
-		display: flex;
-		justify-content: space-between;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 32rpx 24rpx;
 	}
 	
 	.stats-item {
 		text-align: center;
-		flex: 1;
+		padding: 24rpx 16rpx;
+		background: #f8f9fa;
+		border-radius: 12rpx;
+		transition: all 0.3s ease;
 	}
 	
-	.stats-divider {
-		width: 1rpx;
-		background: #eee;
+	.stats-item:active {
+		background: #e9ecef;
+		transform: scale(0.98);
 	}
 	
 	.stats-number {
 		display: block;
-		font-size: 48rpx;
+		font-size: 30rpx;
 		font-weight: 700;
 		color: #007aff;
 		margin-bottom: 8rpx;
@@ -442,6 +470,18 @@
 	
 	.stats-number.warning {
 		color: #ff9500;
+	}
+	
+	.stats-number.danger {
+		color: #ff3b30;
+	}
+	
+	.stats-number.info {
+		color: #5ac8fa;
+	}
+	
+	.stats-number.primary {
+		color: #007aff;
 	}
 	
 	.stats-label {

@@ -23,7 +23,9 @@ import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.CallRecord;
 import com.ruoyi.system.domain.vo.CallStatisticsVO;
+import com.ruoyi.system.domain.vo.ActiveCallVO;
 import com.ruoyi.system.service.ICallRecordService;
+import com.ruoyi.system.service.IActiveCallService;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.page.TableDataInfo;
 
@@ -39,6 +41,9 @@ public class CallRecordController extends BaseController
 {
     @Autowired
     private ICallRecordService callRecordService;
+
+    @Autowired
+    private IActiveCallService activeCallService;
 
     /**
      * 查询通话记录列表
@@ -161,5 +166,38 @@ public class CallRecordController extends BaseController
         
         CallStatisticsVO statistics = callRecordService.selectCallStatistics(params);
         return success(statistics);
+    }
+
+    /**
+     * 设置当前用户实时通话状态
+     */
+    @PostMapping("/activeCall")
+    public AjaxResult setActiveCall(@RequestBody ActiveCallVO activeCall)
+    {
+        Long userId = SecurityUtils.getUserId();
+        activeCallService.setActiveCall(userId, activeCall);
+        return success();
+    }
+
+    /**
+     * 获取当前用户实时通话状态
+     */
+    @GetMapping("/activeCall")
+    public AjaxResult getActiveCall()
+    {
+        Long userId = SecurityUtils.getUserId();
+        ActiveCallVO activeCall = activeCallService.getActiveCall(userId);
+        return success(activeCall);
+    }
+
+    /**
+     * 清除当前用户实时通话状态
+     */
+    @DeleteMapping("/activeCall")
+    public AjaxResult clearActiveCall()
+    {
+        Long userId = SecurityUtils.getUserId();
+        activeCallService.clearActiveCall(userId);
+        return success();
     }
 }

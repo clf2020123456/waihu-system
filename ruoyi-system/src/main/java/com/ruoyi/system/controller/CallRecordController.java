@@ -200,4 +200,19 @@ public class CallRecordController extends BaseController
         activeCallService.clearActiveCall(userId);
         return success();
     }
+
+    /**
+     * 查询当前登录用户的通话记录列表（移动端专用）
+     */
+    @GetMapping("/myList")
+    public TableDataInfo myList(CallRecord callRecord)
+    {
+        // 只查询当前登录用户的通话记录
+        Long currentUserId = SecurityUtils.getUserId();
+        callRecord.setUserId(currentUserId);
+        
+        startPage();
+        List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);
+        return getDataTable(list);
+    }
 }

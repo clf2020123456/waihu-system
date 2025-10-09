@@ -5,9 +5,9 @@
 import { get, post, put, del } from '../utils/request.js';
 
 const smsRecordApi = {
-	// 获取短信记录列表
+	// 获取短信记录列表（移动端专用 - 只查询当前用户）
 	getSmsRecordList(params = {}, options = {}) {
-		return get('/system/smsRecord/list', params, options);
+		return get('/system/smsRecord/myList', params, options);
 	},
 	
 	// 获取短信记录详情

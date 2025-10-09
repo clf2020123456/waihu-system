@@ -5,9 +5,9 @@
 import { get, post, put, del } from '../utils/request.js';
 
 const callRecordApi = {
-	// 获取通话记录列表
+	// 获取通话记录列表（移动端专用 - 只查询当前用户）
 	getCallRecordList(params = {}, options = {}) {
-		return get('/system/callRecord/list', params, options);
+		return get('/system/callRecord/myList', params, options);
 	},
 	
 	// 获取通话记录详情

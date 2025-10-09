@@ -162,4 +162,19 @@ public class SmsRecordController extends BaseController
         SmsStatisticsVO statistics = smsRecordService.selectSmsStatistics(params);
         return success(statistics);
     }
+
+    /**
+     * 查询当前登录用户的短信记录列表（移动端专用）
+     */
+    @GetMapping("/myList")
+    public TableDataInfo myList(SmsRecord smsRecord)
+    {
+        // 只查询当前登录用户的短信记录
+        Long currentUserId = SecurityUtils.getUserId();
+        smsRecord.setUserId(currentUserId);
+        
+        startPage();
+        List<SmsRecord> list = smsRecordService.selectSmsRecordList(smsRecord);
+        return getDataTable(list);
+    }
 }

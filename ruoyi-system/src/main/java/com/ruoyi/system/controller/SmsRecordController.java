@@ -79,7 +79,7 @@ public class SmsRecordController extends BaseController
      * 获取短信记录详细信息
      */
     @PreAuthorize("@ss.hasPermi('system:smsRecord:query')")
-    @GetMapping(value = "/{id}")
+    @GetMapping(value = "/{id:\\d+}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
         return success(smsRecordService.selectSmsRecordById(id));
@@ -112,7 +112,7 @@ public class SmsRecordController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:smsRecord:remove')")
     @Log(title = "短信记录", businessType = BusinessType.DELETE)
-	@DeleteMapping("/{ids}")
+	@DeleteMapping("/{ids:[\\d,]+}")
     public AjaxResult remove(@PathVariable Long[] ids)
     {
         return toAjax(smsRecordService.deleteSmsRecordByIds(ids));

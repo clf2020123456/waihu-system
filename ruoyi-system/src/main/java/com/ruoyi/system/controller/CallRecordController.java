@@ -31,7 +31,7 @@ import com.ruoyi.common.core.page.TableDataInfo;
 
 /**
  * 通话记录Controller
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -46,6 +46,21 @@ public class CallRecordController extends BaseController
     private IActiveCallService activeCallService;
 
     /**
+     * 查询当前登录用户的通话记录列表（移动端专用）
+     */
+    @GetMapping("/myList")
+    public TableDataInfo myList(CallRecord callRecord)
+    {
+        // 只查询当前登录用户的通话记录
+        Long currentUserId = SecurityUtils.getUserId();
+        callRecord.setUserId(currentUserId);
+
+        startPage();
+        List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);
+        return getDataTable(list);
+    }
+
+    /**
      * 查询通话记录列表
      */
     @PreAuthorize("@ss.hasPermi('system:callRecord:list')")
@@ -55,13 +70,13 @@ public class CallRecordController extends BaseController
         // 数据权限控制：根据当前登录用户的角色过滤通话记录数据
         Long currentUserId = SecurityUtils.getUserId();
         boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
-        
+
         if (!isAdmin) {
             // 非超级管理员需要根据角色过滤数据
             callRecord = callRecordService.applyDataPermission(callRecord, currentUserId);
         }
         // 超级管理员可以看到所有通话记录，不需要额外设置
-        
+
         startPage();
         List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);
         return getDataTable(list);
@@ -84,7 +99,7 @@ public class CallRecordController extends BaseController
      * 获取通话记录详细信息
      */
     @PreAuthorize("@ss.hasPermi('system:callRecord:query')")
-    @GetMapping(value = "/{id}")
+    @GetMapping(value = "/{id:\\d+}")
     public AjaxResult getInfo(@PathVariable("id") Long id)
     {
         return success(callRecordService.selectCallRecordById(id));
@@ -117,7 +132,7 @@ public class CallRecordController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:callRecord:remove')")
     @Log(title = "通话记录", businessType = BusinessType.DELETE)
-	@DeleteMapping("/{ids}")
+	@DeleteMapping("/{ids:[\\d,]+}")
     public AjaxResult remove(@PathVariable Long[] ids)
     {
         return toAjax(callRecordService.deleteCallRecordByIds(ids));
@@ -141,11 +156,11 @@ public class CallRecordController extends BaseController
         params.put("endTime", endTime);
         params.put("taskId", taskId);
         params.put("batchNo", batchNo);
-        
+
         // 数据权限控制：根据当前登录用户的角色过滤统计数据
         Long currentUserId = SecurityUtils.getUserId();
         boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
-        
+
         if (!isAdmin) {
             // 非超级管理员需要根据角色过滤数据
             params = callRecordService.applyStatisticsDataPermission(params, currentUserId, companyUserId, ministerUserId, salesmanUserId);
@@ -163,7 +178,7 @@ public class CallRecordController extends BaseController
                 params.put("dataPermissionUserIds", userIds);
             }
         }
-        
+
         CallStatisticsVO statistics = callRecordService.selectCallStatistics(params);
         return success(statistics);
     }
@@ -201,18 +216,4 @@ public class CallRecordController extends BaseController
         return success();
     }
 
-    /**
-     * 查询当前登录用户的通话记录列表（移动端专用）
-     */
-    @GetMapping("/myList")
-    public TableDataInfo myList(CallRecord callRecord)
-    {
-        // 只查询当前登录用户的通话记录
-        Long currentUserId = SecurityUtils.getUserId();
-        callRecord.setUserId(currentUserId);
-        
-        startPage();
-        List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);
-        return getDataTable(list);
-    }
 }

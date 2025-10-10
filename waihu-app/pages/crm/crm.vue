@@ -65,6 +65,16 @@
 					<text class="list-title">客户列表</text>
 					<view class="list-count-badge">{{ totalCount }}</view>
 				</view>
+				<view class="list-header-actions">
+					<button class="action-btn download-btn" @click="handleDownloadTemplate">
+						<text class="action-icon">📥</text>
+						<text class="action-text">模板</text>
+					</button>
+					<button class="action-btn import-btn" @click="handleImport">
+						<text class="action-icon">📤</text>
+						<text class="action-text">导入</text>
+					</button>
+				</view>
 			</view>
 			
 			<!-- 加载状态 -->
@@ -156,7 +166,7 @@
 </template>
 
 <script>
-	import { getCustomerList } from '@/api/customer.js';
+	import { getCustomerList, downloadTemplate, importCustomer } from '@/api/customer.js';
 	export default {
 		data() {
 			return {
@@ -173,7 +183,9 @@
 					maxAmount: ''
 				},
 				filterTimer: null,
-				filtersExpanded: true
+				filtersExpanded: true,
+				showImportDialog: false,
+				importing: false
 			}
 		},
 		computed: {
@@ -398,6 +410,181 @@
 					return tags.split(',').map(tag => tag.trim()).filter(tag => tag);
 				}
 				return Array.isArray(tags) ? tags : [];
+			},
+			
+			/**
+			 * 下载导入模板
+			 */
+			async handleDownloadTemplate() {
+				try {
+					uni.showLoading({
+						title: '正在下载...',
+						mask: true
+					});
+					
+					const res = await downloadTemplate();
+					
+					uni.hideLoading();
+					
+					// 保存文件
+					uni.saveFile({
+						tempFilePath: res.tempFilePath,
+						success: (saveRes) => {
+							uni.showToast({
+								title: '模板已保存',
+								icon: 'success',
+								duration: 2000
+							});
+							
+							// 打开文档
+							uni.openDocument({
+								filePath: saveRes.savedFilePath,
+								showMenu: true,
+								success: () => {
+									console.log('打开文档成功');
+								},
+								fail: (err) => {
+									console.error('打开文档失败:', err);
+									uni.showModal({
+										title: '提示',
+										content: '文件已保存到: ' + saveRes.savedFilePath,
+										showCancel: false
+									});
+								}
+							});
+						},
+						fail: (err) => {
+							console.error('保存文件失败:', err);
+							uni.showToast({
+								title: '保存失败',
+								icon: 'none'
+							});
+						}
+					});
+				} catch (error) {
+					uni.hideLoading();
+					console.error('下载模板失败:', error);
+					uni.showToast({
+						title: '下载失败',
+						icon: 'none'
+					});
+				}
+			},
+			
+			/**
+			 * 导入客户
+			 */
+			handleImport() {
+				uni.chooseMessageFile({
+					count: 1,
+					extension: ['xls', 'xlsx'],
+					success: async (res) => {
+						if (res.tempFiles && res.tempFiles.length > 0) {
+							const file = res.tempFiles[0];
+							
+							// 检查文件大小（限制10MB）
+							if (file.size > 10 * 1024 * 1024) {
+								uni.showToast({
+									title: '文件大小不能超过10MB',
+									icon: 'none'
+								});
+								return;
+							}
+							
+							// 确认导入
+							uni.showModal({
+								title: '确认导入',
+								content: `确定要导入文件"${file.name}"吗？`,
+								success: async (modalRes) => {
+									if (modalRes.confirm) {
+										await this.performImport(file.path);
+									}
+								}
+							});
+						}
+					},
+					fail: (err) => {
+						console.error('选择文件失败:', err);
+						// 如果选择聊天文件失败，尝试使用普通文件选择
+						this.handleImportFallback();
+					}
+				});
+			},
+			
+			/**
+			 * 备选导入方法（使用文件管理器）
+			 */
+			handleImportFallback() {
+				// #ifdef APP-PLUS
+				uni.chooseFile({
+					count: 1,
+					extension: ['.xls', '.xlsx'],
+					success: async (res) => {
+						if (res.tempFilePaths && res.tempFilePaths.length > 0) {
+							await this.performImport(res.tempFilePaths[0]);
+						}
+					},
+					fail: (err) => {
+						console.error('选择文件失败:', err);
+						uni.showToast({
+							title: '选择文件失败',
+							icon: 'none'
+						});
+					}
+				});
+				// #endif
+				
+				// #ifdef H5
+				uni.showToast({
+					title: 'H5环境暂不支持导入',
+					icon: 'none'
+				});
+				// #endif
+			},
+			
+			/**
+			 * 执行导入
+			 */
+			async performImport(filePath) {
+				try {
+					this.importing = true;
+					uni.showLoading({
+						title: '正在导入...',
+						mask: true
+					});
+					
+					const result = await importCustomer(filePath);
+					
+					uni.hideLoading();
+					this.importing = false;
+					
+					if (result.code === 200) {
+						uni.showToast({
+							title: result.msg || '导入成功',
+							icon: 'success',
+							duration: 2000
+						});
+						
+						// 重新加载列表
+						this.currentPage = 1;
+						this.loadCustomerList();
+					} else {
+						uni.showModal({
+							title: '导入失败',
+							content: result.msg || '导入失败，请检查文件格式',
+							showCancel: false
+						});
+					}
+				} catch (error) {
+					uni.hideLoading();
+					this.importing = false;
+					console.error('导入失败:', error);
+					uni.showModal({
+						title: '导入失败',
+						content: error.message || '导入过程中发生错误，请重试',
+						showCancel: false
+					});
+				}
 			}
 		}
 	}
@@ -617,6 +804,52 @@
 		display: flex;
 		align-items: center;
 		gap: 12rpx;
+	}
+	
+	.list-header-actions {
+		display: flex;
+		align-items: center;
+		gap: 12rpx;
+	}
+	
+	.action-btn {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-width: 80rpx;
+		height: 68rpx;
+		padding: 6rpx 12rpx;
+		background-color: rgba(255, 255, 255, 0.2);
+		border: 2rpx solid rgba(255, 255, 255, 0.3);
+		border-radius: 10rpx;
+		transition: all 0.3s ease;
+		font-size: 20rpx;
+		color: #ffffff;
+	}
+	
+	.action-btn:active {
+		background-color: rgba(255, 255, 255, 0.3);
+		transform: scale(0.95);
+	}
+	
+	.action-icon {
+		font-size: 28rpx;
+		margin-bottom: 4rpx;
+	}
+	
+	.action-text {
+		font-size: 20rpx;
+		color: #ffffff;
+		font-weight: 500;
+	}
+	
+	.download-btn:active {
+		box-shadow: 0 2rpx 8rpx rgba(102, 126, 234, 0.4);
+	}
+	
+	.import-btn:active {
+		box-shadow: 0 2rpx 8rpx rgba(118, 75, 162, 0.4);
 	}
 	
 	.list-title {

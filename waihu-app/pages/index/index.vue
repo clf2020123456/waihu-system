@@ -634,6 +634,36 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					});
 					return;
 				}
+				
+				// 获取该任务的通话记录，找出已拨打过的客户
+				let calledCustomerIds = [];
+				try {
+					const recordResponse = await callRecordApi.getCallRecordList({
+						taskId: task.id,
+						pageSize: 9999
+					});
+					const callRecords = recordResponse.rows || [];
+					calledCustomerIds = callRecords.map(record => record.relationId).filter(id => id);
+					console.log(`该任务已拨打过${calledCustomerIds.length}个客户`);
+				} catch (error) {
+					console.warn('获取通话记录失败，将拨打所有客户:', error);
+				}
+				
+				// 过滤出未拨打的客户
+				let customersToCall = validCustomers.filter(c => !calledCustomerIds.includes(c.id));
+				
+				// 如果所有客户都拨打过了，从头开始
+				if (customersToCall.length === 0) {
+					console.log('所有客户都已拨打过，从头开始');
+					customersToCall = validCustomers;
+					uni.showToast({
+						title: '所有客户已拨打，重新开始',
+						icon: 'none',
+						duration: 1500
+					});
+				} else {
+					console.log(`找到${customersToCall.length}个未拨打的客户`);
+				}
 						
 				// 更新任务状态为进行中（2）
 				await put('/system/task', {
@@ -647,16 +677,16 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					this.sendingTasks.push(task.id);
 						
 				// 根据数量判断是批量还是单个，显示不同提示
-				const isBatch = validCustomers.length > 1;
+				const isBatch = customersToCall.length > 1;
 				const actionText = isBatch ? '批量拨打' : '拨打';
 				uni.showToast({
-					title: `开始${actionText}(${validCustomers.length}个号码)`,
+					title: `开始${actionText}(${customersToCall.length}个号码)`,
 					icon: 'none',
 					duration: 1000
 				});
 					
 				// 开始自动拨号，传入整个任务对象以获取正确的间隔设置
-				this.startAutoCall(validCustomers, task.id, task);
+				this.startAutoCall(customersToCall, task.id, task);
 			} catch (error) {
 				console.error('获取客户列表失败:', error);
 				uni.showToast({
@@ -1274,8 +1304,14 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						}
 					}
 					
+					// 如果tags为空，默认设置为"已拨号"
+					if (!callRecord.tags || callRecord.tags.trim() === '') {
+						callRecord.tags = '已拨号';
+						console.log('tags为空，默认设置为: 已拨号');
+					}
+					
 					// 调用API保存通话记录
-					console.log('保存通话记录', callRecord.consumptionAmount);
+					console.log('保存通话记录', callRecord.tags);
 					await callRecordApi.createCallRecord(callRecord);
 					console.log('通话记录保存成功');
 				} catch (error) {
@@ -2091,8 +2127,27 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					this.selectedTag = tagName;
 				},
 				
-				// 跳过打标签
-				skipTagging() {
+			// 跳过打标签
+			async skipTagging() {
+				try {
+					// 默认更新为"已拨号"
+					if (this.currentCustomer) {
+						const customerId = this.currentCustomer.id || this.currentCustomer.customerId;
+						await put('/system/customer', {
+							id: customerId,
+							tags: '已拨号'
+						});
+						
+						// 更新通话记录中的标签
+						if (this.currentCallRecord) {
+							this.currentCallRecord.tags = '已拨号';
+						}
+						
+						console.log('跳过打标签，默认更新为：已拨号');
+					}
+				} catch (error) {
+					console.error('更新默认标签失败:', error);
+				} finally {
 					this.tagSelectorVisible = false;
 					this.selectedTag = '';
 					this.currentCustomer = null;
@@ -2102,7 +2157,8 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						this.pendingCallNext();
 						this.pendingCallNext = null;
 					}
-				},
+				}
+			},
 				
 				// 确认标签选择
 				async confirmTagSelection() {
@@ -2115,9 +2171,12 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					}
 					
 					try {
-						// 更新客户标签
+						console.log('更新客户标签:', this.currentCustomer);
+						// 更新客户标签（兼容两种ID字段）
+						const customerId =  this.currentCustomer.customerId;
+						console.log('更新客户标签:', customerId, this.selectedTag);
 						await put('/system/customer', {
-							id: this.currentCustomer.customerId,
+							id: customerId,
 							tags: this.selectedTag
 						});
 						

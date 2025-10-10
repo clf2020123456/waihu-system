@@ -245,7 +245,7 @@ public class CustomerController extends BaseController
     /**
      * 修改客户
      */
-    @PreAuthorize("@ss.hasPermi('system:customer:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:customer:edit')")
     @Log(title = "客户", businessType = BusinessType.UPDATE)
     @PutMapping
     public AjaxResult edit(@RequestBody Customer customer)

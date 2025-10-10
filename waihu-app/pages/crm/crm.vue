@@ -68,11 +68,11 @@
 				<view class="list-header-actions">
 					<button class="action-btn download-btn" @click="handleDownloadTemplate">
 						<text class="action-icon">📥</text>
-						<text class="action-text">模板</text>
+						<text class="action-text">下载模板</text>
 					</button>
 					<button class="action-btn import-btn" @click="handleImport">
 						<text class="action-icon">📤</text>
-						<text class="action-text">导入</text>
+						<text class="action-text">导入客户</text>
 					</button>
 				</view>
 			</view>
@@ -110,25 +110,30 @@
 							</view>
 						</view>
 						
-						<view class="customer-details">
-							<view class="detail-item" v-if="customer.tags">
-								<text class="detail-label">🏷️ 标签</text>
-								<view class="tag-container">
-									<text class="tag-item" v-for="(tag, tagIndex) in getTagArray(customer.tags)" :key="tagIndex">{{ tag }}</text>
-								</view>
-							</view>
-							
-							<view class="detail-row">
-								<view class="detail-item">
-									<text class="detail-label">💰 消费金额</text>
-									<text class="detail-value amount-value">¥{{ formatAmount(customer.consumptionAmount) }}</text>
-								</view>
-								<view class="detail-item">
-									<text class="detail-label">🕐 创建时间</text>
-									<text class="detail-value">{{ formatTime(customer.createTime) }}</text>
-								</view>
+					<view class="customer-details">
+						<view class="detail-item" v-if="customer.tags">
+							<text class="detail-label">🏷️ 标签</text>
+							<view class="tag-container">
+								<text class="tag-item" v-for="(tag, tagIndex) in getTagArray(customer.tags)" :key="tagIndex">{{ tag }}</text>
 							</view>
 						</view>
+						
+						<view class="detail-item" v-if="customer.remark">
+							<text class="detail-label">📝 备注</text>
+							<text class="detail-value remark-value">{{ customer.remark }}</text>
+						</view>
+						
+						<view class="detail-row">
+							<view class="detail-item">
+								<text class="detail-label">💰 消费金额</text>
+								<text class="detail-value amount-value">¥{{ formatAmount(customer.consumptionAmount) }}</text>
+							</view>
+							<view class="detail-item">
+								<text class="detail-label">🕐 创建时间</text>
+								<text class="detail-value">{{ formatTime(customer.createTime) }}</text>
+							</view>
+						</view>
+					</view>
 					</view>
 				</view>
 			</view>
@@ -168,7 +173,7 @@
 <script>
 	import { getCustomerList, downloadTemplate, importCustomer } from '@/api/customer.js';
 	export default {
-		data() {
+			data() {
 			return {
 				customerList: [],
 				totalCount: 0,
@@ -183,9 +188,7 @@
 					maxAmount: ''
 				},
 				filterTimer: null,
-				filtersExpanded: true,
-				showImportDialog: false,
-				importing: false
+				filtersExpanded: true
 			}
 		},
 		computed: {
@@ -418,7 +421,7 @@
 			async handleDownloadTemplate() {
 				try {
 					uni.showLoading({
-						title: '正在下载...',
+						title: '正在下载模板...',
 						mask: true
 					});
 					
@@ -430,98 +433,106 @@
 					uni.saveFile({
 						tempFilePath: res.tempFilePath,
 						success: (saveRes) => {
-							uni.showToast({
-								title: '模板已保存',
-								icon: 'success',
-								duration: 2000
-							});
-							
-							// 打开文档
-							uni.openDocument({
-								filePath: saveRes.savedFilePath,
-								showMenu: true,
-								success: () => {
-									console.log('打开文档成功');
-								},
-								fail: (err) => {
-									console.error('打开文档失败:', err);
-									uni.showModal({
-										title: '提示',
-										content: '文件已保存到: ' + saveRes.savedFilePath,
-										showCancel: false
-									});
+							// 显示成功提示
+							uni.showModal({
+								title: '✅ 下载成功',
+								content: `📄 客户导入模板已保存\n\n📍 文件位置：\n${saveRes.savedFilePath}\n\n💡 提示：点击"确定"打开文件查看`,
+								confirmText: '打开文件',
+								cancelText: '稍后查看',
+								success: (modalRes) => {
+									if (modalRes.confirm) {
+										// 尝试打开文档
+										uni.openDocument({
+											filePath: saveRes.savedFilePath,
+											showMenu: true,
+											success: () => {
+												console.log('打开文档成功');
+											},
+											fail: (err) => {
+												console.error('打开文档失败:', err);
+												uni.showToast({
+													title: '请在文件管理器中查看',
+													icon: 'none',
+													duration: 2000
+												});
+											}
+										});
+									}
 								}
 							});
 						},
 						fail: (err) => {
 							console.error('保存文件失败:', err);
-							uni.showToast({
-								title: '保存失败',
-								icon: 'none'
+							uni.showModal({
+								title: '❌ 保存失败',
+								content: '文件保存失败，请检查存储权限或稍后重试',
+								showCancel: false,
+								confirmText: '我知道了'
 							});
 						}
 					});
 				} catch (error) {
 					uni.hideLoading();
 					console.error('下载模板失败:', error);
-					uni.showToast({
-						title: '下载失败',
-						icon: 'none'
+					uni.showModal({
+						title: '❌ 下载失败',
+						content: '模板下载失败，请检查网络连接或稍后重试\n\n错误信息：' + (error.message || '未知错误'),
+						showCancel: false,
+						confirmText: '我知道了'
 					});
 				}
 			},
 			
 			/**
-			 * 导入客户
+			 * 导入客户 - 选择文件并上传
 			 */
 			handleImport() {
-				uni.chooseMessageFile({
-					count: 1,
-					extension: ['xls', 'xlsx'],
-					success: async (res) => {
-						if (res.tempFiles && res.tempFiles.length > 0) {
-							const file = res.tempFiles[0];
-							
-							// 检查文件大小（限制10MB）
-							if (file.size > 10 * 1024 * 1024) {
-								uni.showToast({
-									title: '文件大小不能超过10MB',
-									icon: 'none'
-								});
-								return;
-							}
-							
-							// 确认导入
-							uni.showModal({
-								title: '确认导入',
-								content: `确定要导入文件"${file.name}"吗？`,
-								success: async (modalRes) => {
-									if (modalRes.confirm) {
-										await this.performImport(file.path);
-									}
-								}
-							});
+				// 显示操作选择
+				uni.showActionSheet({
+					itemList: ['从文件管理器选择', '查看导入说明'],
+					success: (res) => {
+						if (res.tapIndex === 0) {
+							// 选择文件
+							this.chooseAndUploadFile();
+						} else if (res.tapIndex === 1) {
+							// 显示说明
+							this.showImportGuide();
 						}
-					},
-					fail: (err) => {
-						console.error('选择文件失败:', err);
-						// 如果选择聊天文件失败，尝试使用普通文件选择
-						this.handleImportFallback();
 					}
 				});
 			},
 			
 			/**
-			 * 备选导入方法（使用文件管理器）
+			 * 选择并上传文件
 			 */
-			handleImportFallback() {
+			chooseAndUploadFile() {
+				// #ifdef H5
+				// H5端使用原生input选择文件
+				this.chooseFileForH5();
+				// #endif
+				
 				// #ifdef APP-PLUS
-				uni.chooseFile({
+				// App端使用plus的文件选择
+				this.chooseFileForApp();
+				// #endif
+				
+				// #ifdef MP-WEIXIN
+				// 微信小程序使用chooseMessageFile
+				uni.chooseMessageFile({
 					count: 1,
+					type: 'file',
 					extension: ['.xls', '.xlsx'],
-					success: async (res) => {
-						if (res.tempFilePaths && res.tempFilePaths.length > 0) {
-							await this.performImport(res.tempFilePaths[0]);
+					success: (res) => {
+						console.log('选择文件成功:', res);
+						if (res.tempFiles && res.tempFiles.length > 0) {
+							const tempFilePath = res.tempFiles[0].path;
+							console.log('文件路径:', tempFilePath);
+							this.uploadExcelFile(tempFilePath);
+						} else {
+							uni.showToast({
+								title: '未选择文件',
+								icon: 'none'
+							});
 						}
 					},
 					fail: (err) => {
@@ -533,21 +544,174 @@
 					}
 				});
 				// #endif
-				
-				// #ifdef H5
-				uni.showToast({
-					title: 'H5环境暂不支持导入',
-					icon: 'none'
-				});
+			},
+			
+			/**
+			 * App端选择文件
+			 */
+			chooseFileForApp() {
+				// #ifdef APP-PLUS
+				try {
+					// 创建Intent选择文件
+					const main = plus.android.runtimeMainActivity();
+					const Intent = plus.android.importClass('android.content.Intent');
+					const intent = new Intent(Intent.ACTION_GET_CONTENT);
+					intent.setType('*/*'); // 所有文件类型
+					intent.addCategory(Intent.CATEGORY_OPENABLE);
+					
+					// 启动文件选择器
+					main.startActivityForResult(intent, 1001, {
+						onResult: (requestCode, resultCode, data) => {
+							console.log('onResult - requestCode:', requestCode, 'resultCode:', resultCode);
+							if (requestCode === 1001 && resultCode === -1 && data) { // RESULT_OK = -1
+								try {
+									const uri = data.getData();
+									console.log('选择的文件URI:', uri.toString());
+									
+									// 将URI转换为真实路径
+									const filePath = this.getRealPathFromURI(uri);
+									console.log('文件路径:', filePath);
+									
+									if (filePath) {
+										this.uploadExcelFile(filePath);
+									} else {
+										uni.showToast({
+											title: '获取文件路径失败',
+											icon: 'none'
+										});
+									}
+								} catch (e) {
+									console.error('处理文件失败:', e);
+									uni.showToast({
+										title: '处理文件失败: ' + e.message,
+										icon: 'none',
+										duration: 3000
+									});
+								}
+							}
+						}
+					});
+				} catch (e) {
+					console.error('打开文件选择器失败:', e);
+					uni.showModal({
+						title: '提示',
+						content: '打开文件选择器失败。请确保已授予应用存储权限。',
+						showCancel: false
+					});
+				}
 				// #endif
 			},
 			
 			/**
-			 * 执行导入
+			 * 从URI获取真实文件路径
 			 */
-			async performImport(filePath) {
+			getRealPathFromURI(uri) {
+				// #ifdef APP-PLUS
 				try {
-					this.importing = true;
+					const main = plus.android.runtimeMainActivity();
+					const ContentResolver = plus.android.importClass('android.content.ContentResolver');
+					const Cursor = plus.android.importClass('android.database.Cursor');
+					
+					const resolver = main.getContentResolver();
+					const cursor = resolver.query(uri, null, null, null, null);
+					
+					if (cursor && cursor.moveToFirst()) {
+						const columnIndex = cursor.getColumnIndex('_data');
+						if (columnIndex !== -1) {
+							const filePath = cursor.getString(columnIndex);
+							cursor.close();
+							return filePath;
+						}
+						cursor.close();
+					}
+					
+					// 如果上面的方法失败，尝试直接使用URI路径
+					const uriString = uri.toString();
+					if (uriString.startsWith('file://')) {
+						return uriString.replace('file://', '');
+					}
+					
+					// 对于content://格式的URI，尝试复制到临时文件
+					return this.copyUriToTempFile(uri);
+				} catch (e) {
+					console.error('getRealPathFromURI error:', e);
+					return null;
+				}
+				// #endif
+			},
+			
+			/**
+			 * 将URI内容复制到临时文件
+			 */
+			copyUriToTempFile(uri) {
+				// #ifdef APP-PLUS
+				try {
+					const main = plus.android.runtimeMainActivity();
+					const InputStream = plus.android.importClass('java.io.InputStream');
+					const FileOutputStream = plus.android.importClass('java.io.FileOutputStream');
+					const File = plus.android.importClass('java.io.File');
+					
+					const resolver = main.getContentResolver();
+					const inputStream = resolver.openInputStream(uri);
+					
+					// 创建临时文件
+					const tempDir = plus.io.convertLocalFileSystemURL('_doc/');
+					const tempFileName = 'import_temp_' + Date.now() + '.xlsx';
+					const tempFilePath = tempDir + tempFileName;
+					
+					const file = new File(tempFilePath);
+					const outputStream = new FileOutputStream(file);
+					
+					// 复制内容
+					const buffer = plus.android.newArray('byte', 1024);
+					let len;
+					while ((len = inputStream.read(buffer)) > 0) {
+						outputStream.write(buffer, 0, len);
+					}
+					
+					inputStream.close();
+					outputStream.close();
+					
+					return tempFilePath;
+				} catch (e) {
+					console.error('copyUriToTempFile error:', e);
+					return null;
+				}
+				// #endif
+			},
+			
+		/**
+		 * H5端选择文件
+		 */
+		chooseFileForH5() {
+			console.log('H5端开始选择文件...');
+			// 创建文件选择input
+			const input = document.createElement('input');
+			input.type = 'file';
+			input.accept = '.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+			input.onchange = (e) => {
+				const file = e.target.files[0];
+				console.log('选择的文件:', file);
+				if (file) {
+					console.log('文件名:', file.name, '文件大小:', file.size, '文件类型:', file.type);
+					// H5端需要使用文件对象
+					this.uploadExcelFileH5(file);
+				} else {
+					console.log('未选择文件');
+					uni.showToast({
+						title: '未选择文件',
+						icon: 'none'
+					});
+				}
+			};
+			input.click();
+		},
+			
+			/**
+			 * 上传Excel文件 (App端和小程序)
+			 */
+			async uploadExcelFile(filePath) {
+				try {
 					uni.showLoading({
 						title: '正在导入...',
 						mask: true
@@ -556,35 +720,77 @@
 					const result = await importCustomer(filePath);
 					
 					uni.hideLoading();
-					this.importing = false;
 					
-					if (result.code === 200) {
-						uni.showToast({
-							title: result.msg || '导入成功',
-							icon: 'success',
-							duration: 2000
-						});
-						
-						// 重新加载列表
-						this.currentPage = 1;
-						this.loadCustomerList();
-					} else {
-						uni.showModal({
-							title: '导入失败',
-							content: result.msg || '导入失败，请检查文件格式',
-							showCancel: false
-						});
-					}
+					// 显示导入结果
+					uni.showModal({
+						title: '✅ 导入成功',
+						content: result.msg || '客户数据已成功导入',
+						showCancel: false,
+						success: () => {
+							// 重新加载客户列表
+							this.loadCustomerList();
+						}
+					});
 				} catch (error) {
 					uni.hideLoading();
-					this.importing = false;
 					console.error('导入失败:', error);
 					uni.showModal({
-						title: '导入失败',
-						content: error.message || '导入过程中发生错误，请重试',
+						title: '❌ 导入失败',
+						content: error.message || '导入失败，请检查文件格式是否正确',
 						showCancel: false
 					});
 				}
+			},
+			
+		/**
+		 * 上传Excel文件 (H5端)
+		 */
+		async uploadExcelFileH5(file) {
+			try {
+				console.log('开始上传Excel文件(H5):', file);
+				uni.showLoading({
+					title: '正在导入...',
+					mask: true
+				});
+				
+				// H5端直接传递File对象
+				console.log('调用importCustomer接口...');
+				const result = await importCustomer(file);
+				console.log('导入成功，结果:', result);
+				
+				uni.hideLoading();
+				
+				// 显示导入结果
+				uni.showModal({
+					title: '✅ 导入成功',
+					content: result.msg || '客户数据已成功导入',
+					showCancel: false,
+					success: () => {
+						// 重新加载客户列表
+						this.loadCustomerList();
+					}
+				});
+			} catch (error) {
+				uni.hideLoading();
+				console.error('导入失败:', error);
+				uni.showModal({
+					title: '❌ 导入失败',
+					content: error.message || '导入失败，请检查文件格式是否正确',
+					showCancel: false
+				});
+			}
+		},
+			
+			/**
+			 * 显示导入说明
+			 */
+			showImportGuide() {
+				uni.showModal({
+					title: '💡 导入客户说明',
+					content: '📋 操作步骤：\n\n1️⃣ 点击"下载模板"下载Excel模板到手机\n\n2️⃣ 使用WPS或Excel打开模板，填写客户信息（姓名、手机号为必填项）\n\n3️⃣ 保存文件后，通过微信/QQ发送给自己（或文件传输助手）\n\n4️⃣ 点击"导入客户"→"从文件管理器选择"\n\n5️⃣ 从聊天记录中选择刚才发送的Excel文件\n\n6️⃣ 等待上传和导入完成\n\n💡 提示：\n• 支持 .xls 和 .xlsx 格式\n• 重复客户自动跳过\n• 导入的客户会自动关联到您的账户',
+					confirmText: '我知道了',
+					showCancel: false
+				});
 			}
 		}
 	}
@@ -814,42 +1020,59 @@
 	
 	.action-btn {
 		display: flex;
-		flex-direction: column;
+		flex-direction: row;
 		align-items: center;
 		justify-content: center;
-		min-width: 80rpx;
+		gap: 8rpx;
+		min-width: 120rpx;
 		height: 68rpx;
-		padding: 6rpx 12rpx;
-		background-color: rgba(255, 255, 255, 0.2);
-		border: 2rpx solid rgba(255, 255, 255, 0.3);
-		border-radius: 10rpx;
-		transition: all 0.3s ease;
-		font-size: 20rpx;
+		padding: 0 20rpx;
+		background: linear-gradient(135deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0.15) 100%);
+		border: 2rpx solid rgba(255, 255, 255, 0.4);
+		border-radius: 34rpx;
+		transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+		font-size: 24rpx;
 		color: #ffffff;
+		backdrop-filter: blur(10rpx);
+		box-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.1);
 	}
 	
 	.action-btn:active {
-		background-color: rgba(255, 255, 255, 0.3);
-		transform: scale(0.95);
+		background: linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.25) 100%);
+		transform: scale(0.96) translateY(2rpx);
+		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.15);
 	}
 	
 	.action-icon {
-		font-size: 28rpx;
-		margin-bottom: 4rpx;
+		font-size: 32rpx;
+		line-height: 1;
 	}
 	
 	.action-text {
-		font-size: 20rpx;
+		font-size: 24rpx;
 		color: #ffffff;
-		font-weight: 500;
+		font-weight: 600;
+		letter-spacing: 0.5rpx;
+	}
+	
+	.download-btn {
+		background: linear-gradient(135deg, rgba(52, 199, 89, 0.3) 0%, rgba(48, 209, 88, 0.2) 100%);
+		border-color: rgba(52, 199, 89, 0.5);
 	}
 	
 	.download-btn:active {
-		box-shadow: 0 2rpx 8rpx rgba(102, 126, 234, 0.4);
+		background: linear-gradient(135deg, rgba(52, 199, 89, 0.4) 0%, rgba(48, 209, 88, 0.3) 100%);
+		box-shadow: 0 2rpx 8rpx rgba(52, 199, 89, 0.3);
+	}
+	
+	.import-btn {
+		background: linear-gradient(135deg, rgba(255, 159, 10, 0.3) 0%, rgba(255, 149, 0, 0.2) 100%);
+		border-color: rgba(255, 159, 10, 0.5);
 	}
 	
 	.import-btn:active {
-		box-shadow: 0 2rpx 8rpx rgba(118, 75, 162, 0.4);
+		background: linear-gradient(135deg, rgba(255, 159, 10, 0.4) 0%, rgba(255, 149, 0, 0.3) 100%);
+		box-shadow: 0 2rpx 8rpx rgba(255, 159, 10, 0.3);
 	}
 	
 	.list-title {
@@ -1070,6 +1293,14 @@
 		color: #f56565;
 		font-weight: 600;
 		font-size: 28rpx;
+	}
+	
+	.remark-value {
+		color: #4a5568;
+		font-size: 24rpx;
+		line-height: 1.6;
+		word-break: break-all;
+		white-space: pre-wrap;
 	}
 	
 	.tag-container {

@@ -291,20 +291,22 @@ import { getTaskCustomerList } from '@/api/task.js';
 import callRecordApi from '@/api/callRecord.js';
 import smsRecordApi from '@/api/smsRecord.js';
 import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '@/api/instantRequest.js';
+import { userApi } from '@/api/user.js';
 		
 		export default {
 
-			data() {
-				return {
-				taskList: [],
-				instantRequestList: [], // 一键请求列表
-				loading: false,
-				taskStats: {
-					total: 0,
-					running: 0,
-					completed: 0
-				},
-				currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
+		data() {
+			return {
+			taskList: [],
+			instantRequestList: [], // 一键请求列表
+			loading: false,
+			userId: null, // 当前登录用户ID
+			taskStats: {
+				total: 0,
+				running: 0,
+				completed: 0
+			},
+			currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
 				sendingTasks: [], // 正在发送短信/拨号的任务ID列表
 				defaultInterval: 5, // 默认发送间隔（秒）
 				intervalEditorVisible: false, // 时间间隔编辑器是否可见
@@ -396,6 +398,24 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 				this.stopInstantRequestPolling();
 			},
 		methods: {
+			// 获取当前登录用户ID
+			async getUserId() {
+				try {
+					const result = await userApi.getUserInfo();
+					if (result.code === 200 && result.user) {
+						this.userId = result.user.userId;
+						console.log('获取到用户ID:', this.userId);
+					}
+				} catch (error) {
+					console.error('获取用户信息失败:', error);
+					// 如果获取失败，尝试从本地存储读取
+					const storedUserId = uni.getStorageSync('userId');
+					if (storedUserId) {
+						this.userId = storedUserId;
+					}
+				}
+			},
+			
 			// 过滤任务列表
 			filterTasks(filterType) {
 				this.currentFilter = filterType;
@@ -425,11 +445,17 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 			async loadTaskList() {
 				this.loading = true;
 				try {
+					// 确保已获取用户ID
+					if (!this.userId) {
+						await this.getUserId();
+					}
+					
 					// 并行加载任务和一键请求（支持分页）
 					const [taskResponse, instantResponse] = await Promise.all([
 						get('/system/task/list', {
 							pageNum: this.taskPageNum,
-							pageSize: this.taskPageSize
+							pageSize: this.taskPageSize,
+							createUserId: this.userId // 传入当前登录用户ID，只查询自己的任务
 						}, { showLoading: false }),
 						getInstantRequestList({ 
 							pageNum: this.instantPageNum,
@@ -819,7 +845,7 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					console.log('通话开始时间:', new Date(callRecord.callStartTime).toLocaleString());
 					
 				// 显示悬浮窗（传入客户名称、电话、消费金额、备注）
-				this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.consumptionAmount, customer.remark);
+				this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.consumptionAmount, customer.customerRemark);
 				
 				// 上报实时通话状态到服务器
 				this.reportActiveCall(customer, taskId, task);
@@ -844,9 +870,6 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 							this.saveCallRecord(callRecord);
 							console.log("通话结束，保存记录");
 							
-							// 关闭悬浮窗
-							this.closeFloatingWindow();
-							
 							// 清除实时通话状态
 							this.clearActiveCall();
 							
@@ -856,9 +879,6 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					} catch (error) {
 						console.error(`拨打电话失败(${customer.phone}):`, error);
 						this.saveCallRecord(callRecord);
-						
-						// 关闭悬浮窗
-						this.closeFloatingWindow();
 						
 						// 清除实时通话状态
 						this.clearActiveCall();
@@ -1152,31 +1172,35 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						callRecord.callDuration = Math.floor(elapsed / 1000);
 						callRecord.callEndTime = Date.now();  // 记录通话结束时间
 							
-						// 显示超时提示
-						uni.showToast({
-							title: `通话超时，正在查找录音...`,
-							icon: 'none',
-							duration: 1500
-						});
+					// 显示超时提示
+					uni.showToast({
+						title: `通话超时，正在查找录音...`,
+						icon: 'none',
+						duration: 1500
+					});
+					
+					// 延迟3秒后查找系统录音文件
+					setTimeout(async () => {
+						await this.searchCallRecordingFile(callRecord);
 						
-						// 延迟3秒后查找系统录音文件
-						setTimeout(async () => {
-							await this.searchCallRecordingFile(callRecord);
+						// 清除实时通话状态
+						this.clearActiveCall();
+						
+						// 检查是否需要打标签
+						if (task && task.enableTagging === '1') {
+							// 显示标签选择器
+							this.showTagSelector(customer, callRecord, onCallEnd, taskId);
+						} else {
+							// 关闭打标签，默认设置为"已拨号"
+							callRecord.tags = '已拨号';
+							console.log('打标签已关闭，默认设置标签为: 已拨号');
 							
-							// 清除实时通话状态
-							this.clearActiveCall();
-							
-							// 检查是否需要打标签
-							if (task && task.enableTagging === '1') {
-								// 显示标签选择器
-								this.showTagSelector(customer, callRecord, onCallEnd, taskId);
-							} else {
-								// 直接执行下一个拨号
-								setTimeout(() => {
-									onCallEnd();
-								}, 100);
-							}
-						}, 3000); // 延迟3秒等待系统保存录音文件
+							// 直接执行下一个拨号
+							setTimeout(() => {
+								onCallEnd();
+							}, 100);
+						}
+					}, 3000); // 延迟3秒等待系统保存录音文件
 						}
 					}, this.callTimeout); // 使用配置的超时时间
 					
@@ -1217,31 +1241,35 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						callRecord.callDuration = Math.floor(elapsed / 1000);
 						callRecord.callEndTime = Date.now();  // 记录通话结束时间
 							
-						// 显示通话结束提示
-						uni.showToast({
-							title: `通话结束，正在查找录音...`,
-							icon: 'success',
-							duration: 1500
-						});
+					// 显示通话结束提示
+					uni.showToast({
+						title: `通话结束，正在查找录音...`,
+						icon: 'success',
+						duration: 1500
+					});
+					
+					// 延迟3秒后查找系统录音文件
+					setTimeout(async () => {
+						await this.searchCallRecordingFile(callRecord);
 						
-						// 延迟3秒后查找系统录音文件
-						setTimeout(async () => {
-							await this.searchCallRecordingFile(callRecord);
+						// 清除实时通话状态
+						this.clearActiveCall();
+						
+						// 检查是否需要打标签
+						if (task && task.enableTagging === '1') {
+							// 显示标签选择器
+							this.showTagSelector(customer, callRecord, onCallEnd, taskId);
+						} else {
+							// 关闭打标签，默认设置为"已拨号"
+							callRecord.tags = '已拨号';
+							console.log('打标签已关闭，默认设置标签为: 已拨号');
 							
-							// 清除实时通话状态
-							this.clearActiveCall();
-							
-							// 检查是否需要打标签
-							if (task && task.enableTagging === '1') {
-								// 显示标签选择器
-								this.showTagSelector(customer, callRecord, onCallEnd, taskId);
-							} else {
-								// 直接执行下一个拨号
-								setTimeout(() => {
-									onCallEnd();
-								}, 100);
-							}
-						}, 3000); // 延迟3秒等待系统保存录音文件
+							// 直接执行下一个拨号
+							setTimeout(() => {
+								onCallEnd();
+							}, 100);
+						}
+					}, 3000); // 延迟3秒等待系统保存录音文件
 								}
 							}
 						});
@@ -2039,11 +2067,6 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 					const task = this.taskList.find(t => t.id === taskId);
 					const taskType = task && task.taskName.includes('短信') ? '短信' : '拨号';
 					
-					// 如果是拨号任务，关闭悬浮窗
-					if (taskType === '拨号') {
-						this.closeFloatingWindow();
-					}
-					
 					// 提示已终止
 					uni.showToast({
 						title: `已终止${taskType}`,
@@ -2779,7 +2802,7 @@ import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '
 						customerName: customer.customerName || '未知客户',
 						phone: customer.phone,
 						consumptionAmount: customer.consumptionAmount,
-						remark: customer.remark,
+						remark: customer.customerRemark,
 						callStartTime: new Date(),
 						taskId: taskId,
 						taskName: task ? task.taskName : null

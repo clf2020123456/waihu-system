@@ -65,7 +65,7 @@
 					<text class="list-title">客户列表</text>
 					<view class="list-count-badge">{{ totalCount }}</view>
 				</view>
-				<view class="list-header-actions">
+				<!-- <view class="list-header-actions">
 					<button class="action-btn download-btn" @click="handleDownloadTemplate">
 						<text class="action-icon">📥</text>
 						<text class="action-text">下载模板</text>
@@ -74,7 +74,7 @@
 						<text class="action-icon">📤</text>
 						<text class="action-text">导入客户</text>
 					</button>
-				</view>
+				</view> -->
 			</view>
 			
 			<!-- 加载状态 -->
@@ -483,24 +483,31 @@
 				}
 			},
 			
-			/**
-			 * 导入客户 - 选择文件并上传
-			 */
-			handleImport() {
-				// 显示操作选择
-				uni.showActionSheet({
-					itemList: ['从文件管理器选择', '查看导入说明'],
-					success: (res) => {
-						if (res.tapIndex === 0) {
-							// 选择文件
-							this.chooseAndUploadFile();
-						} else if (res.tapIndex === 1) {
-							// 显示说明
-							this.showImportGuide();
-						}
+		/**
+		 * 导入客户 - 选择文件并上传
+		 */
+		handleImport() {
+			console.log('=== handleImport 被调用 ===');
+			// 显示操作选择
+			uni.showActionSheet({
+				itemList: ['从文件管理器选择', '查看导入说明'],
+				success: (res) => {
+					console.log('用户选择了选项:', res.tapIndex);
+					if (res.tapIndex === 0) {
+						// 选择文件
+						console.log('准备调用 chooseAndUploadFile');
+						this.chooseAndUploadFile();
+					} else if (res.tapIndex === 1) {
+						// 显示说明
+						console.log('显示导入说明');
+						this.showImportGuide();
 					}
-				});
-			},
+				},
+				fail: (err) => {
+					console.log('showActionSheet 失败:', err);
+				}
+			});
+		},
 			
 			/**
 			 * 选择并上传文件
@@ -546,61 +553,117 @@
 				// #endif
 			},
 			
-			/**
-			 * App端选择文件
-			 */
-			chooseFileForApp() {
-				// #ifdef APP-PLUS
-				try {
-					// 创建Intent选择文件
-					const main = plus.android.runtimeMainActivity();
-					const Intent = plus.android.importClass('android.content.Intent');
-					const intent = new Intent(Intent.ACTION_GET_CONTENT);
-					intent.setType('*/*'); // 所有文件类型
-					intent.addCategory(Intent.CATEGORY_OPENABLE);
-					
-					// 启动文件选择器
-					main.startActivityForResult(intent, 1001, {
-						onResult: (requestCode, resultCode, data) => {
-							console.log('onResult - requestCode:', requestCode, 'resultCode:', resultCode);
-							if (requestCode === 1001 && resultCode === -1 && data) { // RESULT_OK = -1
-								try {
-									const uri = data.getData();
-									console.log('选择的文件URI:', uri.toString());
-									
-									// 将URI转换为真实路径
-									const filePath = this.getRealPathFromURI(uri);
-									console.log('文件路径:', filePath);
-									
-									if (filePath) {
-										this.uploadExcelFile(filePath);
-									} else {
-										uni.showToast({
-											title: '获取文件路径失败',
-											icon: 'none'
-										});
-									}
-								} catch (e) {
-									console.error('处理文件失败:', e);
-									uni.showToast({
-										title: '处理文件失败: ' + e.message,
-										icon: 'none',
-										duration: 3000
-									});
-								}
-							}
+		/**
+		 * App端选择文件
+		 */
+		chooseFileForApp() {
+			// #ifdef APP-PLUS
+			try {
+				console.log('=== chooseFileForApp 开始执行 ===');
+				
+				// 使用 uni.chooseFile API（推荐方式）
+				// 注意：这需要在manifest.json中配置权限
+				uni.chooseFile({
+					count: 1,
+					extension: ['.xls', '.xlsx'],
+					success: (res) => {
+						console.log('chooseFile 成功:', res);
+						if (res.tempFiles && res.tempFiles.length > 0) {
+							const tempFilePath = res.tempFiles[0].path;
+							console.log('选择的文件路径:', tempFilePath);
+							this.uploadExcelFile(tempFilePath);
+						} else {
+							console.log('tempFiles 为空');
+							uni.showToast({
+								title: '未选择文件',
+								icon: 'none'
+							});
 						}
-					});
-				} catch (e) {
-					console.error('打开文件选择器失败:', e);
-					uni.showModal({
-						title: '提示',
-						content: '打开文件选择器失败。请确保已授予应用存储权限。',
-						showCancel: false
-					});
-				}
-				// #endif
-			},
+					},
+					fail: (err) => {
+						console.error('chooseFile 失败:', err);
+						// 如果 uni.chooseFile 不支持，使用原生方法
+						this.chooseFileForAppNative();
+					}
+				});
+			} catch (e) {
+				console.error('chooseFile 异常:', e);
+				// 降级到原生方法
+				this.chooseFileForAppNative();
+			}
+			// #endif
+		},
+		
+		/**
+		 * App端选择文件（原生方法）
+		 */
+		chooseFileForAppNative() {
+			// #ifdef APP-PLUS
+			try {
+				console.log('=== 使用原生方法选择文件 ===');
+				const main = plus.android.runtimeMainActivity();
+				const Intent = plus.android.importClass('android.content.Intent');
+				const intent = new Intent(Intent.ACTION_GET_CONTENT);
+				intent.setType('*/*'); // 所有文件类型
+				intent.addCategory(Intent.CATEGORY_OPENABLE);
+				
+				// 保存当前上下文
+				const that = this;
+				const requestCode = 1001;
+				
+				// 定义 onActivityResult 回调
+				const onActivityResultCallback = (requestCode, resultCode, data) => {
+					console.log('onActivityResult 被调用 - requestCode:', requestCode, 'resultCode:', resultCode);
+					
+					// 移除监听器（只执行一次）
+					plus.globalEvent.removeEventListener('onActivityResult', onActivityResultCallback);
+					
+					if (requestCode === 1001 && resultCode === -1 && data) { // RESULT_OK = -1
+						try {
+							const uri = data.getData();
+							console.log('选择的文件URI:', uri.toString());
+							
+							// 将URI转换为真实路径
+							const filePath = that.getRealPathFromURI(uri);
+							console.log('文件路径:', filePath);
+							
+							if (filePath) {
+								that.uploadExcelFile(filePath);
+							} else {
+								uni.showToast({
+									title: '获取文件路径失败',
+									icon: 'none'
+								});
+							}
+						} catch (e) {
+							console.error('处理文件失败:', e);
+							uni.showToast({
+								title: '处理文件失败: ' + e.message,
+								icon: 'none',
+								duration: 3000
+							});
+						}
+					} else {
+						console.log('用户取消选择或返回结果无效');
+					}
+				};
+				
+				// 添加 onActivityResult 监听器
+				plus.globalEvent.addEventListener('onActivityResult', onActivityResultCallback);
+				
+				// 启动文件选择器
+				main.startActivityForResult(intent, requestCode);
+				console.log('文件选择器已启动');
+			} catch (e) {
+				console.error('打开文件选择器失败:', e);
+				uni.showModal({
+					title: '提示',
+					content: '打开文件选择器失败。请确保已授予应用存储权限。错误: ' + e.message,
+					showCancel: false
+				});
+			}
+			// #endif
+		},
 			
 			/**
 			 * 从URI获取真实文件路径

@@ -4,7 +4,7 @@
  */
 
 // 基础配置
-const BASE_URL = 'http://192.168.0.102:80/dev-api';
+const BASE_URL = 'http://172.16.10.71:80/dev-api';
 const TOKEN_KEY = 'token';
 
 // 跳转登录页标志位

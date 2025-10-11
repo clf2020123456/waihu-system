@@ -96,6 +96,7 @@
 
 <script>
 	import { userApi } from '@/api/user.js';
+	import callRecordApi from '@/api/callRecord.js';
 	import { clearToken, isLoggedIn } from '@/utils/request.js';
 	// #ifdef APP-PLUS
 	import { doUpdate } from '@/utils/update.js';
@@ -157,23 +158,58 @@
 				}
 			},
 			
-			// 获取通话统计信息
-			async getCallStats() {
-				try {
-					// 这里可以调用相应的API获取统计信息
-					// 暂时使用模拟数据
+		// 获取通话统计信息
+		async getCallStats() {
+			try {
+				// 获取今天的日期范围
+				const today = new Date();
+				const year = today.getFullYear();
+				const month = String(today.getMonth() + 1).padStart(2, '0');
+				const day = String(today.getDate()).padStart(2, '0');
+				const todayStr = `${year}-${month}-${day}`;
+				
+				// 调用统计接口（后端会自动根据token获取当前用户ID）
+				const params = {
+					startTime: `${todayStr} 00:00:00`,
+					endTime: `${todayStr} 23:59:59`
+				};
+				
+				const result = await callRecordApi.getCallStatistics(params);
+				
+				if (result.code === 200 && result.data) {
+					const data = result.data;
 					this.callStats = {
-						totalCalls: 156,          // 拨号总数
-						answeredCount: 98,        // 已接听
-						unansweredCount: 35,      // 未接听
-						rejectedCount: 23,        // 拒接
-						totalDuration: 45600,     // 通话总时长(秒) - 约12.7小时
-						uniquePhoneCount: 142     // 通话号码数
+						totalCalls: data.dialedCount || 0,           // 拨号总数（已拨号数量）
+						answeredCount: data.answeredCount || 0,      // 已接听
+						unansweredCount: data.unansweredCount || 0,  // 未接听
+						rejectedCount: data.rejectedCount || 0,      // 拒接
+						totalDuration: data.totalCallDuration || 0,  // 通话总时长(秒)
+						uniquePhoneCount: data.uniquePhoneCount || 0 // 通话号码数
 					};
-				} catch (error) {
-					console.error('获取统计信息失败:', error);
+				} else {
+					// 如果接口返回失败，使用默认值
+					this.callStats = {
+						totalCalls: 0,
+						answeredCount: 0,
+						unansweredCount: 0,
+						rejectedCount: 0,
+						totalDuration: 0,
+						uniquePhoneCount: 0
+					};
 				}
-			},
+			} catch (error) {
+				console.error('获取统计信息失败:', error);
+				// 发生错误时使用默认值
+				this.callStats = {
+					totalCalls: 0,
+					answeredCount: 0,
+					unansweredCount: 0,
+					rejectedCount: 0,
+					totalDuration: 0,
+					uniquePhoneCount: 0
+				};
+			}
+		},
 			
 			// 跳转到登录页面
 			goToLogin() {

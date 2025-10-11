@@ -33,6 +33,11 @@ const callRecordApi = {
 	// 导出通话记录
 	exportCallRecord(params = {}) {
 		return post('/system/callRecord/export', params);
+	},
+	
+	// 获取通话统计数据（当前用户）
+	getCallStatistics(params = {}) {
+		return get('/system/callRecord/statistics', params);
 	}
 };
 

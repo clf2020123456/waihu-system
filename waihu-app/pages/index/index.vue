@@ -1340,10 +1340,20 @@ import { userApi } from '@/api/user.js';
 					
 					// 调用API保存通话记录
 					console.log('保存通话记录', callRecord.tags);
-					await callRecordApi.createCallRecord(callRecord);
+					const response = await callRecordApi.createCallRecord(callRecord);
 					console.log('通话记录保存成功');
+					
+					// 返回保存后的记录ID（如果API返回了）
+					if (response && response.data && response.data.callRecordId) {
+						callRecord.callRecordId = response.data.callRecordId;
+						console.log('通话记录ID:', callRecord.callRecordId);
+						return response.data.callRecordId;
+					}
+					
+					return null;
 				} catch (error) {
 					console.error('保存通话记录失败:', error);
+					return null;
 				}
 			},
 			
@@ -1355,10 +1365,12 @@ import { userApi } from '@/api/user.js';
 						let uploadPath = filePath;
 						
 						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android' && filePath && filePath.startsWith('/data/')) {
-							// 原生路径需要转换为file://格式
-							uploadPath = 'file://' + filePath;
-							console.log('转换为file://格式:', uploadPath);
+						if (plus.os.name === 'Android' && filePath) {
+							// 如果是绝对路径（/data/ 或 /storage/ 开头）且不是file://格式，则添加file://前缀
+							if ((filePath.startsWith('/data/') || filePath.startsWith('/storage/')) && !filePath.startsWith('file://')) {
+								uploadPath = 'file://' + filePath;
+								console.log('转换为file://格式:', uploadPath);
+							}
 						}
 						// #endif
 						
@@ -2542,39 +2554,69 @@ import { userApi } from '@/api/user.js';
 							return;
 						}
 						
-						// 使用 MediaStore 查询录音文件
-						const recordingFile = await this.queryMediaStoreForRecording(callRecord);
+					// 使用 MediaStore 查询录音文件
+					const recordingFile = await this.queryMediaStoreForRecording(callRecord);
+					
+					if (recordingFile) {
+						console.log('✅ 找到录音文件:', recordingFile.path);
+						console.log('文件信息:', {
+							大小: (recordingFile.size / 1024).toFixed(2) + 'KB',
+							时长: recordingFile.duration + '秒',
+							创建时间: new Date(recordingFile.dateAdded * 1000).toLocaleString()
+						});
 						
-						if (recordingFile) {
-							console.log('✅ 找到录音文件:', recordingFile.path);
-							console.log('文件信息:', {
-								大小: (recordingFile.size / 1024).toFixed(2) + 'KB',
-								时长: recordingFile.duration + '秒',
-								创建时间: new Date(recordingFile.dateAdded * 1000).toLocaleString()
-							});
+						// 将文件路径保存到 callRecord
+						callRecord.callRecordingUrl = recordingFile.path;
+						callRecord.systemRecordingFound = true;
+						
+						// 上传录音文件
+						console.log('📤 准备上传系统录音文件...');
+						const uploadedUrl = await this.uploadRecording(recordingFile.path);
+						
+						if (uploadedUrl) {
+							console.log('✅ 系统录音上传成功:', uploadedUrl);
+							callRecord.callRecordingUrl = uploadedUrl;
 							
-							// 将文件路径保存到 callRecord
-							callRecord.callRecordingUrl = recordingFile.path;
-							callRecord.systemRecordingFound = true;
+							// 如果通话记录已经保存（有callRecordId），则更新录音URL
+							if (callRecord.callRecordId) {
+								try {
+									console.log('📝 更新通话记录的录音URL...');
+									await callRecordApi.updateCallRecord({
+										callRecordId: callRecord.callRecordId,
+										callRecordingUrl: uploadedUrl
+									});
+									console.log('✅ 通话记录录音URL已更新');
+								} catch (error) {
+									console.error('❌ 更新通话记录录音URL失败:', error);
+								}
+							}
 							
 							uni.showToast({
-								title: '找到录音文件',
+								title: '录音上传成功',
 								icon: 'success',
 								duration: 1500
 							});
 						} else {
-							console.warn('⚠️ 未找到匹配的录音文件');
-							callRecord.systemRecordingFound = false;
-							
-							// 如果之前用 MediaRecorder 录了音，使用那个文件
-							if (!callRecord.callRecordingUrl) {
-								// uni.showToast({
-								// 	title: '未找到录音文件',
-								// 	icon: 'none',
-								// 	duration: 1500
-								// });
-							}
+							console.warn('⚠️ 录音上传失败，保留本地路径');
+							uni.showToast({
+								title: '录音上传失败',
+								icon: 'none',
+								duration: 1500
+							});
 						}
+					} else {
+						console.warn('⚠️ 未找到匹配的录音文件');
+						callRecord.systemRecordingFound = false;
+						
+						// 如果之前用 MediaRecorder 录了音，使用那个文件
+						if (!callRecord.callRecordingUrl) {
+							// uni.showToast({
+							// 	title: '未找到录音文件',
+							// 	icon: 'none',
+							// 	duration: 1500
+							// });
+						}
+					}
 					} catch (error) {
 						console.error('❌ 搜索录音文件失败:', error);
 					}

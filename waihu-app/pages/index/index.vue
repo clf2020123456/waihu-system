@@ -35,8 +35,15 @@
 		<view class="task-list">
 			<view class="list-header">
 				<text class="list-title">任务列表</text>
-				<view class="refresh-btn" @click="loadTaskList">
-					<text class="refresh-icon">🔄</text>
+				<view class="header-right-actions">
+					<!-- SIM卡设置按钮（仅在多卡时显示） -->
+					<view class="sim-setting-btn" @click="openSimSettings">
+						<text class="sim-setting-icon">📱</text>
+						<text class="sim-setting-text">{{ currentSimSlot === -1 ? '选择卡' : `卡${currentSimSlot + 1}` }}</text>
+					</view>
+					<view class="refresh-btn" @click="loadTaskList">
+						<text class="refresh-icon">🔄</text>
+					</view>
 				</view>
 			</view>
 			
@@ -283,6 +290,35 @@
 			</view>
 		</view>
 	</view>
+	
+	<!-- SIM卡选择弹窗 -->
+	<view v-if="simSelectorVisible" class="sim-selector-overlay">
+		<view class="sim-selector-content">
+			<view class="sim-selector-header">
+				<text class="selector-title">选择拨号卡</text>
+			</view>
+			<view class="sim-selector-body">
+				<view 
+					v-for="sim in simCards" 
+					:key="sim.slotIndex"
+					class="sim-card-item"
+					:class="{ 'sim-card-selected': currentSimSlot === sim.slotIndex }"
+					@click="selectSIMCard(sim.slotIndex)"
+				>
+					<view class="sim-card-icon">📱</view>
+					<view class="sim-card-info">
+						<text class="sim-card-name">{{ sim.displayName }}</text>
+						<text class="sim-carrier">{{ sim.carrierName }}</text>
+						<text v-if="sim.number" class="sim-number">{{ sim.number }}</text>
+					</view>
+					<view v-if="currentSimSlot === sim.slotIndex" class="sim-card-check">✓</view>
+				</view>
+			</view>
+			<view v-if="isSettingMode" class="sim-selector-footer">
+				<view class="dialog-btn cancel-btn" @click="cancelSimSelection">取消</view>
+			</view>
+		</view>
+	</view>
 </template>
 
 <script>
@@ -332,17 +368,23 @@ import { userApi } from '@/api/user.js';
 					consumptionAmount: null,
 					remark: ''
 				},
-				instantRequestTimer: null, // 一键拨号/短信轮询定时器
-				isProcessingInstantRequest: false, // 是否正在处理一键请求
-				// 分页相关
-				taskPageNum: 1, // 任务列表当前页
-				taskPageSize: 10, // 任务列表每页数量
-				taskTotal: 0, // 任务列表总数
-				instantPageNum: 1, // 一键请求当前页
-				instantPageSize: 10, // 一键请求每页数量
-				instantTotal: 0, // 一键请求总数
-			}
-		},
+			instantRequestTimer: null, // 一键拨号/短信轮询定时器
+			isProcessingInstantRequest: false, // 是否正在处理一键请求
+			// 分页相关
+			taskPageNum: 1, // 任务列表当前页
+			taskPageSize: 10, // 任务列表每页数量
+			taskTotal: 0, // 任务列表总数
+			instantPageNum: 1, // 一键请求当前页
+			instantPageSize: 10, // 一键请求每页数量
+			instantTotal: 0, // 一键请求总数
+			// SIM卡相关
+			simCards: [], // SIM卡列表
+			currentSimSlot: -1, // 当前选择的SIM卡槽 (-1表示默认)
+			simSelectorVisible: false, // SIM卡选择器是否可见
+			pendingCallData: null, // 待拨打的电话数据
+			isSettingMode: false, // 是否为设置模式
+		}
+	},
 			computed: {
 				// 过滤后的任务列表（包含任务和一键请求）
 				filteredTaskList() {
@@ -374,13 +416,15 @@ import { userApi } from '@/api/user.js';
 					return allItems;
 				}
 			},
-			onLoad() {
-				this.loadTaskList();
-				this.loadPhoneStatusTags();
-				this.loadUserDefinedTags();
-				// 启动一键请求轮询
-				this.startInstantRequestPolling();
-			},
+		onLoad() {
+			this.loadTaskList();
+			this.loadPhoneStatusTags();
+			this.loadUserDefinedTags();
+			// 获取SIM卡列表
+			this.getSIMCards();
+			// 启动一键请求轮询
+			this.startInstantRequestPolling();
+		},
 			onShow() {
 				// 页面显示时刷新数据并检查正在进行的通话
 				this.loadTaskList();
@@ -822,8 +866,221 @@ import { userApi } from '@/api/user.js';
 					callNext();
 				},
 				
-				// 拨打电话并录音
-				makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
+			// 请求电话状态权限
+			async requestPhoneStatePermission() {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						const main = plus.android.runtimeMainActivity();
+						const PackageManager = plus.android.importClass('android.content.pm.PackageManager');
+						const Build = plus.android.importClass('android.os.Build');
+						
+						// Android 6.0 及以上需要动态请求权限
+						if (Build.VERSION.SDK_INT >= 23) {
+							const READ_PHONE_STATE = 'android.permission.READ_PHONE_STATE';
+							const result = main.checkSelfPermission(READ_PHONE_STATE);
+							
+							if (result !== PackageManager.PERMISSION_GRANTED) {
+								console.log('请求电话状态权限...');
+								main.requestPermissions([READ_PHONE_STATE], 1003);
+								
+								// 等待权限结果
+								return new Promise((resolve) => {
+									setTimeout(() => {
+										const newResult = main.checkSelfPermission(READ_PHONE_STATE);
+										if (newResult === PackageManager.PERMISSION_GRANTED) {
+											console.log('✅ 电话状态权限已授予');
+											resolve(true);
+										} else {
+											console.log('❌ 电话状态权限被拒绝');
+											resolve(false);
+										}
+									}, 1000);
+								});
+							} else {
+								console.log('✅ 已有电话状态权限');
+								return true;
+							}
+						}
+					}
+					// #endif
+					return true;
+				} catch (error) {
+					console.error('请求电话状态权限失败:', error);
+					return false;
+				}
+			},
+			
+			// 获取SIM卡列表
+			async getSIMCards() {
+				try {
+					// 先请求权限
+					const hasPermission = await this.requestPhoneStatePermission();
+					if (!hasPermission) {
+						console.warn('⚠️ 没有电话状态权限，无法获取SIM卡信息');
+						return;
+					}
+					
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						const main = plus.android.runtimeMainActivity();
+						const Context = plus.android.importClass('android.content.Context');
+						const SubscriptionManager = plus.android.importClass('android.telephony.SubscriptionManager');
+						
+						// 获取SubscriptionManager
+						const subscriptionManager = main.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+						
+						// 获取所有激活的SIM卡
+						const activeSubscriptions = subscriptionManager.getActiveSubscriptionInfoList();
+						
+						if (activeSubscriptions) {
+							const simList = [];
+							
+							// 使用plus.android.invoke来调用size()方法
+							const listSize = plus.android.invoke(activeSubscriptions, 'size');
+							console.log(`检测到SIM卡数量: ${listSize}`);
+							
+							if (listSize > 0) {
+								for (let i = 0; i < listSize; i++) {
+									try {
+										// 使用plus.android.invoke来调用get()方法
+										const subInfo = plus.android.invoke(activeSubscriptions, 'get', i);
+										
+										// 获取SIM卡信息
+										const simSlotIndex = plus.android.invoke(subInfo, 'getSimSlotIndex');
+										const subscriptionId = plus.android.invoke(subInfo, 'getSubscriptionId');
+										const carrierName = plus.android.invoke(subInfo, 'getCarrierName');
+										const displayName = plus.android.invoke(subInfo, 'getDisplayName');
+										const number = plus.android.invoke(subInfo, 'getNumber');
+										
+										simList.push({
+											slotIndex: simSlotIndex,
+											carrierName: carrierName ? carrierName.toString() : `卡${simSlotIndex + 1}`,
+											displayName: displayName ? displayName.toString() : `卡${simSlotIndex + 1}`,
+											number: number ? number.toString() : '',
+											subscriptionId: subscriptionId
+										});
+										
+										console.log(`SIM卡${i + 1}信息:`, {
+											slotIndex: simSlotIndex,
+											subscriptionId: subscriptionId,
+											carrierName: carrierName ? carrierName.toString() : '',
+											displayName: displayName ? displayName.toString() : '',
+											number: number ? number.toString() : ''
+										});
+									} catch (e) {
+										console.error(`获取SIM卡${i + 1}信息失败:`, e);
+									}
+								}
+								
+								this.simCards = simList;
+								console.log(`✅ 成功获取 ${simList.length} 张SIM卡信息`);
+								
+								// 从本地存储加载之前的选择
+								const savedSimSlot = uni.getStorageSync('selectedSimSlot');
+								
+								// 如果只有一张卡，默认选择
+								if (simList.length === 1) {
+									this.currentSimSlot = simList[0].slotIndex;
+									console.log(`只有一张卡，默认选择卡槽 ${this.currentSimSlot}`);
+								} else if (savedSimSlot !== undefined && savedSimSlot !== null && savedSimSlot !== '') {
+									// 多张卡且之前有选择，恢复之前的选择
+									const savedSlot = parseInt(savedSimSlot);
+									// 验证保存的卡槽是否仍然有效
+									if (simList.some(sim => sim.slotIndex === savedSlot)) {
+										this.currentSimSlot = savedSlot;
+										console.log(`恢复之前的选择: 卡槽 ${this.currentSimSlot}`);
+									} else {
+										console.log('之前选择的卡槽已无效，需要重新选择');
+									}
+								}
+							} else {
+								console.log('未检测到激活的SIM卡');
+								this.simCards = [];
+							}
+						} else {
+							console.log('getActiveSubscriptionInfoList返回null');
+							this.simCards = [];
+						}
+					}
+					// #endif
+				} catch (error) {
+					console.error('获取SIM卡列表失败:', error);
+					this.simCards = [];
+				}
+			},
+			
+			// 显示SIM卡选择器
+			showSimSelector(customer, taskId, onCallEnd, task) {
+				this.isSettingMode = false;
+				this.pendingCallData = { customer, taskId, onCallEnd, task };
+				this.simSelectorVisible = true;
+			},
+			
+			// 打开SIM卡设置（从顶部按钮）
+			openSimSettings() {
+				this.isSettingMode = true;
+				this.simSelectorVisible = true;
+				
+				// 显示提示
+				uni.showToast({
+					title: '请选择拨号卡',
+					icon: 'none',
+					duration: 1500
+				});
+			},
+			
+			// 选择SIM卡
+			selectSIMCard(slotIndex) {
+				this.currentSimSlot = slotIndex;
+				
+				// 保存选择到本地存储
+				uni.setStorageSync('selectedSimSlot', slotIndex);
+				console.log(`已选择SIM卡槽: ${slotIndex}`);
+				
+				// 显示提示
+				const simCard = this.simCards.find(sim => sim.slotIndex === slotIndex);
+				const cardName = simCard ? simCard.displayName : `卡${slotIndex + 1}`;
+				uni.showToast({
+					title: `已切换至${cardName}`,
+					icon: 'success',
+					duration: 1500
+				});
+				
+				this.simSelectorVisible = false;
+				
+				// 如果不是设置模式，继续拨打电话
+				if (!this.isSettingMode && this.pendingCallData) {
+					const { customer, taskId, onCallEnd, task } = this.pendingCallData;
+					this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
+					this.pendingCallData = null;
+				}
+				
+				this.isSettingMode = false;
+			},
+			
+			// 取消SIM卡选择
+			cancelSimSelection() {
+				this.simSelectorVisible = false;
+				this.isSettingMode = false;
+				this.pendingCallData = null;
+			},
+			
+			// 拨打电话并录音
+			makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
+				// 检查是否有多张SIM卡且未选择
+				if (this.simCards.length > 1 && this.currentSimSlot === -1) {
+					// 显示SIM卡选择器
+					this.showSimSelector(customer, taskId, onCallEnd, task);
+					return;
+				}
+				
+				// 继续拨打电话
+				this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
+			},
+			
+			// 使用指定SIM卡拨打电话
+			makePhoneCallWithSIM(customer, taskId, onCallEnd, task) {
 					console.log(`开始拨打给${customer.phone}`);
 					
 					// 创建通话记录
@@ -850,10 +1107,47 @@ import { userApi } from '@/api/user.js';
 				// 上报实时通话状态到服务器
 				this.reportActiveCall(customer, taskId, task);
 					
-					// 使用plus.device.dial进行拨号（Android App端）
+					// 使用Intent进行拨号，支持指定SIM卡（Android App端）
 					try {
-						plus.device.dial(customer.phone, false); // false表示打开拨号界面
+						// #ifdef APP-PLUS
+						if (plus.os.name === 'Android' && this.simCards.length > 1 && this.currentSimSlot !== -1) {
+							// 多卡情况，使用Intent指定卡槽
+							console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话: ${customer.phone}`);
+							
+							const main = plus.android.runtimeMainActivity();
+							const Intent = plus.android.importClass('android.content.Intent');
+							const Uri = plus.android.importClass('android.net.Uri');
+							
+							// 使用ACTION_DIAL而不是ACTION_CALL（不需要CALL_PHONE权限）
+							const intent = new Intent(Intent.ACTION_DIAL);
+							intent.setData(Uri.parse('tel:' + customer.phone));
+							
+							// 指定SIM卡槽（注意：部分厂商可能不支持）
+							const simCard = this.simCards.find(sim => sim.slotIndex === this.currentSimSlot);
+							if (simCard && simCard.subscriptionId) {
+								// 尝试多种方式设置SIM卡槽（不同厂商可能使用不同的参数名）
+								intent.putExtra('com.android.phone.extra.slot', this.currentSimSlot);
+								intent.putExtra('subscription', simCard.subscriptionId);
+								intent.putExtra('Subscription', simCard.subscriptionId);
+								intent.putExtra('simSlot', this.currentSimSlot);
+								intent.putExtra('phone', this.currentSimSlot);
+								intent.putExtra('com.android.phone.DialerIndex', this.currentSimSlot);
+								console.log(`已设置SIM卡参数: slotIndex=${this.currentSimSlot}, subscriptionId=${simCard.subscriptionId}`);
+							}
+							
+							main.startActivity(intent);
+							console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话成功`);
+						} else {
+							// 单卡或未指定卡槽，使用默认方式
+							plus.device.dial(customer.phone, false); // false表示打开拨号界面
+							console.log(`拨打电话成功: ${customer.phone}`);
+						}
+						// #endif
+						
+						// #ifndef APP-PLUS
+						plus.device.dial(customer.phone, false);
 						console.log(`拨打电话成功: ${customer.phone}`);
+						// #endif
 						
 						// 显示提示：引导用户点击系统录音按钮
 						uni.showToast({
@@ -3066,6 +3360,38 @@ import { userApi } from '@/api/user.js';
 		letter-spacing: -0.5rpx;
 	}
 	
+	.header-right-actions {
+		display: flex;
+		align-items: center;
+		gap: 16rpx;
+	}
+	
+	.sim-setting-btn {
+		display: flex;
+		align-items: center;
+		gap: 8rpx;
+		background-color: #f2f2f7;
+		border-radius: 16rpx;
+		padding: 12rpx 20rpx;
+		transition: all 0.2s ease;
+		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+	}
+	
+	.sim-setting-btn:active {
+		background-color: #e5e5ea;
+		transform: scale(0.95);
+	}
+	
+	.sim-setting-icon {
+		font-size: 28rpx;
+	}
+	
+	.sim-setting-text {
+		font-size: 24rpx;
+		color: #007AFF;
+		font-weight: 600;
+	}
+	
 	.refresh-btn {
 		width: 64rpx;
 		height: 64rpx;
@@ -3833,6 +4159,133 @@ import { userApi } from '@/api/user.js';
 		font-weight: 600;
 		min-width: 60rpx;
 		text-align: center;
+	}
+	
+	/* SIM卡选择器样式 */
+	.sim-selector-overlay {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background-color: rgba(0, 0, 0, 0.5);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		z-index: 10000;
+	}
+	
+	.sim-selector-content {
+		width: 85%;
+		max-width: 320px;
+		background-color: white;
+		border-radius: 20rpx;
+		overflow: hidden;
+		animation: popupShow 0.3s ease-out;
+	}
+	
+	.sim-selector-header {
+		padding: 32rpx;
+		border-bottom: 1rpx solid #f2f2f7;
+		text-align: center;
+	}
+	
+	.sim-selector-body {
+		padding: 24rpx;
+	}
+	
+	.sim-card-item {
+		display: flex;
+		align-items: center;
+		padding: 24rpx;
+		background-color: #f2f2f7;
+		border-radius: 16rpx;
+		margin-bottom: 16rpx;
+		transition: all 0.2s ease;
+		position: relative;
+	}
+	
+	.sim-card-item:last-child {
+		margin-bottom: 0;
+	}
+	
+	.sim-card-item:active {
+		transform: scale(0.98);
+		background-color: #e5e5ea;
+	}
+	
+	.sim-card-selected {
+		background-color: #007AFF;
+	}
+	
+	.sim-card-icon {
+		font-size: 48rpx;
+		margin-right: 16rpx;
+	}
+	
+	.sim-card-info {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 4rpx;
+	}
+	
+	.sim-card-name {
+		font-size: 30rpx;
+		font-weight: bold;
+		color: #000000;
+	}
+	
+	.sim-card-selected .sim-card-name {
+		color: #ffffff;
+	}
+	
+	.sim-carrier {
+		font-size: 24rpx;
+		color: #8e8e93;
+	}
+	
+	.sim-card-selected .sim-carrier {
+		color: #ffffff;
+		opacity: 0.8;
+	}
+	
+	.sim-number {
+		font-size: 22rpx;
+		color: #8e8e93;
+		margin-top: 4rpx;
+	}
+	
+	.sim-card-selected .sim-number {
+		color: #ffffff;
+		opacity: 0.7;
+	}
+	
+	.sim-card-check {
+		font-size: 40rpx;
+		color: #ffffff;
+		font-weight: bold;
+		margin-left: 16rpx;
+	}
+	
+	.sim-selector-footer {
+		display: flex;
+		border-top: 1rpx solid #f2f2f7;
+		padding: 0;
+	}
+	
+	.sim-selector-footer .dialog-btn {
+		flex: 1;
+		padding: 28rpx 0;
+		text-align: center;
+		font-size: 30rpx;
+		font-weight: 600;
+		border-radius: 0;
+	}
+	
+	.sim-selector-footer .cancel-btn {
+		background-color: #f2f2f7;
+		color: #000000;
 	}
 </style>
 

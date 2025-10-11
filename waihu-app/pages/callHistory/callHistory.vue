@@ -21,9 +21,9 @@
 					</view>
 					<view v-if="record.callDuration" class="call-footer">
 						<text class="duration">通话时长：{{ formatDuration(record.callDuration) }}</text>
-						<text v-if="record.callRecordingUrl" class="recording" @click="playRecording(record.callRecordingUrl, record.id)">
+						<!-- <text v-if="record.callRecordingUrl" class="recording" @click="playRecording(record.callRecordingUrl, record.id)">
 							{{ currentPlayingId === record.id ? '⏸ 暂停' : '🎵 播放录音' }}
-						</text>
+						</text> -->
 					</view>
 				</view>
 			</view>

@@ -55,6 +55,10 @@ public class Customer extends BaseEntity
     @Excel(name = "默认短信内容")
     private String defaultSmsContent;
 
+    /** 备注 */
+    @Excel(name = "备注")
+    private String remark;
+
     public void setId(Long id)
     {
         this.id = id;
@@ -153,6 +157,18 @@ public class Customer extends BaseEntity
     public String getDefaultSmsContent()
     {
         return defaultSmsContent;
+    }
+
+    @Override
+    public void setRemark(String remark)
+    {
+        this.remark = remark;
+    }
+
+    @Override
+    public String getRemark()
+    {
+        return remark;
     }
 
     @Override

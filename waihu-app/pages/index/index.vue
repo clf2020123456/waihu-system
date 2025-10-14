@@ -77,9 +77,13 @@
 					</view>
 					<view class="header-right-actions">
 						<!-- SIM卡设置按钮（仅在多卡时显示） -->
-						<view class="sim-setting-btn" @click="openSimSettings">
-							<text class="sim-setting-icon">📱</text>
-							<text class="sim-setting-text">{{ currentSimSlot === -1 ? '选择卡' : `卡${currentSimSlot + 1}` }}</text>
+						<view class="sim-setting-btn" @click="openSimSettings('call')">
+							<text class="sim-setting-icon">📞</text>
+							<text class="sim-setting-text">{{ callSimSlot === -1 ? '通话卡' : `卡${callSimSlot + 1}` }}</text>
+						</view>
+						<view class="sim-setting-btn" @click="openSimSettings('sms')">
+							<text class="sim-setting-icon">💬</text>
+							<text class="sim-setting-text">{{ smsSimSlot === -1 ? '短信卡' : `卡${smsSimSlot + 1}` }}</text>
 						</view>
 						<view class="refresh-btn" @click="loadTaskList">
 							<text class="refresh-icon">🔄</text>
@@ -139,22 +143,20 @@
 								</button>
 							</template>
 					</template>
-					<!-- 间隔设置和删除按钮 -->
-					<view class="interval-delete-wrapper">
-						<view class="interval-setting">
-							<text class="interval-label">间隔</text>
-							<text class="interval-value">
-								{{ getIntervalDisplayText(item) }}
-							</text>
-							<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
-								编辑
-							</button>
-						</view>
-						<!-- 删除按钮 -->
-						<button class="delete-btn" :disabled="sendingTasks.length > 0" @click.stop="sendingTasks.length === 0 && deleteTask(item)">
-							删除
+					<!-- 间隔设置 -->
+					<view class="interval-setting">
+						<text class="interval-label">间隔</text>
+						<text class="interval-value">
+							{{ getIntervalDisplayText(item) }}
+						</text>
+						<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
+							编辑
 						</button>
 					</view>
+					<!-- 删除按钮 -->
+					<button class="delete-btn" :disabled="sendingTasks.length > 0" @click.stop="sendingTasks.length === 0 && deleteTask(item)">
+						删除
+					</button>
 				</view>
 			</view>
 			
@@ -337,14 +339,28 @@
 	<view v-if="simSelectorVisible" class="sim-selector-overlay">
 		<view class="sim-selector-content">
 			<view class="sim-selector-header">
-				<text class="selector-title">选择拨号卡</text>
+				<text class="selector-title">{{ simSettingType === 'call' ? '选择通话卡' : '选择短信卡' }}</text>
 			</view>
 			<view class="sim-selector-body">
+				<!-- 使用系统默认选项 -->
+				<view 
+					class="sim-card-item"
+					:class="{ 'sim-card-selected': getCurrentSimSlot() === -1 }"
+					@click="selectSIMCard(-1)"
+				>
+					<view class="sim-card-icon">⚙️</view>
+					<view class="sim-card-info">
+						<text class="sim-card-name">系统默认</text>
+						<text class="sim-carrier">使用系统设置的默认卡</text>
+					</view>
+					<view v-if="getCurrentSimSlot() === -1" class="sim-card-check">✓</view>
+				</view>
+				<!-- SIM卡列表 -->
 				<view 
 					v-for="sim in simCards" 
 					:key="sim.slotIndex"
 					class="sim-card-item"
-					:class="{ 'sim-card-selected': currentSimSlot === sim.slotIndex }"
+					:class="{ 'sim-card-selected': getCurrentSimSlot() === sim.slotIndex }"
 					@click="selectSIMCard(sim.slotIndex)"
 				>
 					<view class="sim-card-icon">📱</view>
@@ -353,10 +369,10 @@
 						<text class="sim-carrier">{{ sim.carrierName }}</text>
 						<text v-if="sim.number" class="sim-number">{{ sim.number }}</text>
 					</view>
-					<view v-if="currentSimSlot === sim.slotIndex" class="sim-card-check">✓</view>
+					<view v-if="getCurrentSimSlot() === sim.slotIndex" class="sim-card-check">✓</view>
 				</view>
 			</view>
-			<view v-if="isSettingMode" class="sim-selector-footer">
+			<view class="sim-selector-footer">
 				<view class="dialog-btn cancel-btn" @click="cancelSimSelection">取消</view>
 			</view>
 		</view>
@@ -423,11 +439,12 @@ import { userApi } from '@/api/user.js';
 			instantTotal: 0, // 一键请求总数
 			// SIM卡相关
 			simCards: [], // SIM卡列表
-			currentSimSlot: -1, // 当前选择的SIM卡槽 (-1表示默认)
+			callSimSlot: -1, // 通话使用的SIM卡槽 (-1表示系统默认)
+			smsSimSlot: -1, // 短信使用的SIM卡槽 (-1表示系统默认)
 			simSelectorVisible: false, // SIM卡选择器是否可见
-				pendingCallData: null, // 待拨打的电话数据
-				isSettingMode: false, // 是否为设置模式
-				enableInstantCallTagging: false, // 一键拨号打标签开关
+			simSettingType: 'call', // 当前设置的类型：'call'=通话卡, 'sms'=短信卡
+			pendingCallData: null, // 待拨打的电话数据
+			enableInstantCallTagging: false, // 一键拨号打标签开关
 			}
 		},
 		computed: {
@@ -1055,21 +1072,26 @@ import { userApi } from '@/api/user.js';
 								console.log(`✅ 成功获取 ${simList.length} 张SIM卡信息`);
 								
 								// 从本地存储加载之前的选择
-								const savedSimSlot = uni.getStorageSync('selectedSimSlot');
+								const savedCallSimSlot = uni.getStorageSync('callSimSlot');
+								const savedSmsSimSlot = uni.getStorageSync('smsSimSlot');
 								
-								// 如果只有一张卡，默认选择
-								if (simList.length === 1) {
-									this.currentSimSlot = simList[0].slotIndex;
-									console.log(`只有一张卡，默认选择卡槽 ${this.currentSimSlot}`);
-								} else if (savedSimSlot !== undefined && savedSimSlot !== null && savedSimSlot !== '') {
-									// 多张卡且之前有选择，恢复之前的选择
-									const savedSlot = parseInt(savedSimSlot);
-									// 验证保存的卡槽是否仍然有效
-									if (simList.some(sim => sim.slotIndex === savedSlot)) {
-										this.currentSimSlot = savedSlot;
-										console.log(`恢复之前的选择: 卡槽 ${this.currentSimSlot}`);
-									} else {
-										console.log('之前选择的卡槽已无效，需要重新选择');
+								// 恢复通话卡设置
+								if (savedCallSimSlot !== undefined && savedCallSimSlot !== null && savedCallSimSlot !== '') {
+									const savedSlot = parseInt(savedCallSimSlot);
+									// -1表示系统默认，或者验证保存的卡槽是否仍然有效
+									if (savedSlot === -1 || simList.some(sim => sim.slotIndex === savedSlot)) {
+										this.callSimSlot = savedSlot;
+										console.log(`恢复通话卡选择: ${savedSlot === -1 ? '系统默认' : '卡槽 ' + savedSlot}`);
+									}
+								}
+								
+								// 恢复短信卡设置
+								if (savedSmsSimSlot !== undefined && savedSmsSimSlot !== null && savedSmsSimSlot !== '') {
+									const savedSlot = parseInt(savedSmsSimSlot);
+									// -1表示系统默认，或者验证保存的卡槽是否仍然有效
+									if (savedSlot === -1 || simList.some(sim => sim.slotIndex === savedSlot)) {
+										this.smsSimSlot = savedSlot;
+										console.log(`恢复短信卡选择: ${savedSlot === -1 ? '系统默认' : '卡槽 ' + savedSlot}`);
 									}
 								}
 							} else {
@@ -1088,53 +1110,70 @@ import { userApi } from '@/api/user.js';
 				}
 			},
 			
-			// 显示SIM卡选择器
+			// 显示SIM卡选择器（拨号时调用）
 			showSimSelector(customer, taskId, onCallEnd, task) {
-				this.isSettingMode = false;
+				this.simSettingType = 'call';
 				this.pendingCallData = { customer, taskId, onCallEnd, task };
 				this.simSelectorVisible = true;
 			},
 			
 			// 打开SIM卡设置（从顶部按钮）
-			openSimSettings() {
-				this.isSettingMode = true;
+			openSimSettings(type) {
+				this.simSettingType = type || 'call'; // 'call' 或 'sms'
+				this.pendingCallData = null;
 				this.simSelectorVisible = true;
 				
 				// 显示提示
+				const tipText = type === 'sms' ? '请选择短信卡' : '请选择通话卡';
 				uni.showToast({
-					title: '请选择拨号卡',
+					title: tipText,
 					icon: 'none',
 					duration: 1500
 				});
 			},
 			
+			// 获取当前选择的SIM卡槽（根据类型）
+			getCurrentSimSlot() {
+				return this.simSettingType === 'sms' ? this.smsSimSlot : this.callSimSlot;
+			},
+			
 			// 选择SIM卡
 			selectSIMCard(slotIndex) {
-				this.currentSimSlot = slotIndex;
-				
-				// 保存选择到本地存储
-				uni.setStorageSync('selectedSimSlot', slotIndex);
-				console.log(`已选择SIM卡槽: ${slotIndex}`);
+				// 根据类型保存到不同的变量
+				if (this.simSettingType === 'sms') {
+					this.smsSimSlot = slotIndex;
+					uni.setStorageSync('smsSimSlot', slotIndex);
+					console.log(`已选择短信卡槽: ${slotIndex === -1 ? '系统默认' : slotIndex}`);
+				} else {
+					this.callSimSlot = slotIndex;
+					uni.setStorageSync('callSimSlot', slotIndex);
+					console.log(`已选择通话卡槽: ${slotIndex === -1 ? '系统默认' : slotIndex}`);
+				}
 				
 				// 显示提示
-				const simCard = this.simCards.find(sim => sim.slotIndex === slotIndex);
-				const cardName = simCard ? simCard.displayName : `卡${slotIndex + 1}`;
+				let cardName;
+				if (slotIndex === -1) {
+					cardName = '系统默认';
+				} else {
+					const simCard = this.simCards.find(sim => sim.slotIndex === slotIndex);
+					cardName = simCard ? simCard.displayName : `卡${slotIndex + 1}`;
+				}
+				
+				const tipText = this.simSettingType === 'sms' ? '短信卡' : '通话卡';
 				uni.showToast({
-					title: `已切换至${cardName}`,
+					title: `${tipText}已切换至${cardName}`,
 					icon: 'success',
 					duration: 1500
 				});
 				
 				this.simSelectorVisible = false;
 				
-				// 如果不是设置模式，继续拨打电话
-				if (!this.isSettingMode && this.pendingCallData) {
+				// 如果是拨号触发的选择，继续拨打电话
+				if (this.pendingCallData) {
 					const { customer, taskId, onCallEnd, task } = this.pendingCallData;
 					this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
 					this.pendingCallData = null;
 				}
-				
-				this.isSettingMode = false;
 			},
 			
 			// 取消SIM卡选择
@@ -3922,17 +3961,28 @@ import { userApi } from '@/api/user.js';
 		display: flex;
 		align-items: center;
 		margin-bottom: 10rpx;
-		gap: 12rpx;
+		width: 100%;
+	}
+	
+	.task-info > * {
+		margin-right: 12rpx;
+	}
+	
+	.task-info > *:last-child {
+		margin-right: 0;
 	}
 	
 	/* 一键请求项中的删除按钮保持右对齐 */
 	.task-info .delete-btn {
 		margin-left: auto;
+		margin-right: 0 !important;
+		flex-shrink: 0;
 	}
 	
 	.info-item {
 		display: flex;
 		align-items: center;
+		flex-shrink: 0;
 	}
 	
 	.info-label {
@@ -3952,7 +4002,7 @@ import { userApi } from '@/api/user.js';
 		background-color: #FF3B30;
 		color: #ffffff;
 		padding: 8rpx 24rpx;
-		border-radius: 12rpx;
+		border-radius: 14rpx;
 		font-size: 24rpx;
 		font-weight: 600;
 		border: none;
@@ -3991,17 +4041,25 @@ import { userApi } from '@/api/user.js';
 	/* 头部操作区域 - 优化 */
 	.header-actions {
 		display: flex;
-		align-items: flex-start;
-		gap: 12rpx;
+		align-items: center;
 		flex-shrink: 0;
+		flex-wrap: nowrap;
 		width: 100%;
+	}
+	
+	.header-actions > * {
+		margin-right: 12rpx;
+	}
+	
+	.header-actions > *:last-child {
+		margin-right: 0;
 	}
 	
 	/* 一键拨号按钮 - 优化 */
 	.dial-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 10rpx 28rpx;
+		padding: 8rpx 28rpx;
 		border-radius: 14rpx;
 		font-size: 24rpx;
 		font-weight: 600;
@@ -4029,7 +4087,7 @@ import { userApi } from '@/api/user.js';
 	.sms-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 10rpx 28rpx;
+		padding: 8rpx 28rpx;
 		border-radius: 14rpx;
 		font-size: 24rpx;
 		font-weight: 600;
@@ -4057,7 +4115,7 @@ import { userApi } from '@/api/user.js';
 	.stop-btn {
 		background-color: #FF3B30;
 		color: #ffffff;
-		padding: 10rpx 28rpx;
+		padding: 8rpx 28rpx;
 		border-radius: 14rpx;
 		font-size: 24rpx;
 		font-weight: 600;
@@ -4074,16 +4132,6 @@ import { userApi } from '@/api/user.js';
 		opacity: 0.9;
 	}
 	
-	/* 间隔设置和删除按钮容器 */
-	.interval-delete-wrapper {
-		display: flex;
-		flex-direction: column;
-		gap: 8rpx;
-		align-items: flex-end;
-		margin-left: auto;
-		width: fit-content;
-	}
-	
 	/* 间隔时间设置 - 优化 */
 	.interval-setting {
 		display: flex;
@@ -4092,6 +4140,18 @@ import { userApi } from '@/api/user.js';
 		background-color: #f2f2f7;
 		padding: 8rpx 16rpx;
 		border-radius: 12rpx;
+		margin-left: auto;
+		margin-right: 12rpx;
+		flex-shrink: 0;
+	}
+	
+	/* 批量任务中的删除按钮 - 独立靠右 */
+	.header-actions .delete-btn {
+		width: auto;
+		padding: 8rpx 24rpx;
+		margin-left: 0;
+		margin-right: 0 !important;
+		flex-shrink: 0;
 	}
 	
 	.interval-label {
@@ -4257,9 +4317,9 @@ import { userApi } from '@/api/user.js';
 	.edit-interval-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 4rpx 14rpx;
+		padding: 6rpx 16rpx;
 		border-radius: 10rpx;
-		font-size: 20rpx;
+		font-size: 22rpx;
 		transition: all 0.2s ease;
 	}
 	

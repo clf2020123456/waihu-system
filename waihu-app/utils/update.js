@@ -111,7 +111,7 @@ export function updateWgt(updateInfo, onProgress) {
 		console.log('wgt 下载地址:', updateInfo.wgtUrl)
 		
 		uni.showLoading({
-			title: '正在下载更新...',
+			title: '准备下载...',
 			mask: true
 		})
 		
@@ -121,10 +121,15 @@ export function updateWgt(updateInfo, onProgress) {
 		}, (download, status) => {
 			console.log('下载任务完成，状态码:', status)
 			console.log('下载文件路径:', download.filename)
-			uni.hideLoading()
 			
 			if (status === 200) {
 				console.log('下载成功:', download.filename)
+				
+				// 显示安装中提示
+				uni.showLoading({
+					title: '正在安装...',
+					mask: true
+				})
 				
 				// 安装 wgt 包
 				plus.runtime.install(download.filename, {
@@ -134,6 +139,9 @@ export function updateWgt(updateInfo, onProgress) {
 					console.log('重要提示：WGT 热更新只更新代码和资源')
 					console.log('应用版本号不会改变（版本号属于 APK 基座）')
 					console.log('如需更改版本号，请使用整包更新（APK）')
+					
+					// 隐藏安装中提示
+					uni.hideLoading()
 					
 					// 先标记应用已更新，确保在重启前保存
 					try {
@@ -157,8 +165,8 @@ export function updateWgt(updateInfo, onProgress) {
 					}
 					
 					uni.showModal({
-						title: '安装成功',
-						content: '应用将重启以完成更新\n\n温馨提示：\n1. 热更新不改变版本号\n2. 重启后需要重新登录',
+						title: '更新成功',
+						content: '应用将重启以完成更新\n\n温馨提示：\n1. 热更新不改变版本号\n2. 重启后可能需要重新登录',
 						showCancel: false,
 						confirmText: '立即重启',
 						success: () => {
@@ -180,6 +188,9 @@ export function updateWgt(updateInfo, onProgress) {
 					console.error('更新包URL:', updateInfo.wgtUrl)
 					console.error('目标版本:', updateInfo.versionName, '(', updateInfo.versionCode, ')')
 					
+					// 隐藏安装中提示
+					uni.hideLoading()
+					
 					let errorMsg = '安装失败'
 					if (error.code === -1205) {
 						errorMsg = 'WGT版本不匹配，请尝试整包更新'
@@ -194,9 +205,14 @@ export function updateWgt(updateInfo, onProgress) {
 				})
 			} else {
 				console.error('下载失败，状态码:', status)
+				
+				// 隐藏下载中提示
+				uni.hideLoading()
+				
 				uni.showToast({
-					title: '下载失败',
-					icon: 'none'
+					title: '下载失败，请检查网络后重试',
+					icon: 'none',
+					duration: 3000
 				})
 				reject(new Error('下载失败'))
 			}
@@ -205,23 +221,50 @@ export function updateWgt(updateInfo, onProgress) {
 		// 监听下载进度
 		let lastProgress = -1 // 记录上次进度，避免重复更新
 		let downloadCompleted = false // 标记下载是否已完成
+		let lastUpdateTime = Date.now() // 记录上次更新时间，用于计算下载速度
+		let lastDownloadedSize = 0 // 记录上次下载大小
 		
 		downloadTask.addEventListener('statechanged', (task, status) => {
 			switch (task.state) {
 				case 1: // 开始下载
 					console.log('开始下载')
+					uni.showLoading({
+						title: '正在连接服务器...',
+						mask: true
+					})
 					break
 				case 2: // 下载中
 					// 修复 NaN 问题：确保 totalSize 有效
 					if (task.totalSize && task.totalSize > 0) {
 						const progress = parseInt(task.downloadedSize / task.totalSize * 100)
-						// 只有进度变化时才更新，避免频繁更新
-						if (progress !== lastProgress) {
-							console.log('下载进度:', progress + '%')
+						const downloadedMB = (task.downloadedSize / 1024 / 1024).toFixed(2)
+						const totalMB = (task.totalSize / 1024 / 1024).toFixed(2)
+						
+						// 计算下载速度
+						const now = Date.now()
+						const timeDiff = (now - lastUpdateTime) / 1000 // 秒
+						const sizeDiff = task.downloadedSize - lastDownloadedSize // 字节
+						
+						// 只有进度变化时才更新，避免频繁更新（每秒或每5%更新一次）
+						if (progress !== lastProgress && (progress - lastProgress >= 5 || timeDiff >= 1)) {
+							console.log('下载进度:', progress + '%', downloadedMB + 'MB/' + totalMB + 'MB')
+							
+							let speed = ''
+							if (timeDiff > 0 && sizeDiff > 0) {
+								const speedKB = (sizeDiff / 1024 / timeDiff).toFixed(0)
+								if (speedKB > 1024) {
+									speed = ` (${(speedKB / 1024).toFixed(1)}MB/s)`
+								} else {
+									speed = ` (${speedKB}KB/s)`
+								}
+							}
+							
 							lastProgress = progress
+							lastUpdateTime = now
+							lastDownloadedSize = task.downloadedSize
 							
 							uni.showLoading({
-								title: `下载中 ${progress}%`,
+								title: `下载中 ${progress}%${speed}\n${downloadedMB}MB/${totalMB}MB`,
 								mask: true
 							})
 							
@@ -232,17 +275,27 @@ export function updateWgt(updateInfo, onProgress) {
 					} else {
 						// totalSize 未知时，显示已下载大小
 						const downloadedMB = (task.downloadedSize / 1024 / 1024).toFixed(2)
-						console.log('已下载:', downloadedMB + 'MB')
 						
-						uni.showLoading({
-							title: `下载中 ${downloadedMB}MB`,
-							mask: true
-						})
+						// 节流：每500ms更新一次
+						const now = Date.now()
+						if (now - lastUpdateTime > 500) {
+							console.log('已下载:', downloadedMB + 'MB')
+							lastUpdateTime = now
+							
+							uni.showLoading({
+								title: `下载中 ${downloadedMB}MB`,
+								mask: true
+							})
+						}
 					}
 					break
 				case 3: // 下载完成
 					if (!downloadCompleted) {
-						console.log('下载完成')
+						console.log('下载完成，准备安装...')
+						uni.showLoading({
+							title: '下载完成，准备安装...',
+							mask: true
+						})
 						downloadCompleted = true
 					}
 					break
@@ -281,7 +334,7 @@ export function updateFull(updateInfo, onProgress) {
 		}
 		
 		uni.showLoading({
-			title: '正在下载安装包...',
+			title: '准备下载安装包...',
 			mask: true
 		})
 		
@@ -289,14 +342,22 @@ export function updateFull(updateInfo, onProgress) {
 		const downloadTask = plus.downloader.createDownload(updateInfo.downloadUrl, {
 			filename: '_downloads/update.apk' // iOS 为 .ipa
 		}, (download, status) => {
-			uni.hideLoading()
 			
 			if (status === 200) {
 				console.log('下载成功:', download.filename)
 				
+				// 显示安装提示
+				uni.showLoading({
+					title: '正在安装...',
+					mask: true
+				})
+				
 				// 安装应用
 				plus.runtime.install(download.filename, {}, () => {
 					console.log('========== 整包安装成功 ==========')
+					
+					// 隐藏安装中提示
+					uni.hideLoading()
 					
 					// 记录已安装的版本号到数据库
 					recordInstall({
@@ -311,6 +372,12 @@ export function updateFull(updateInfo, onProgress) {
 						console.error('记录安装版本失败:', err)
 					})
 					
+					uni.showToast({
+						title: '安装成功，请重新打开应用',
+						icon: 'success',
+						duration: 3000
+					})
+					
 					resolve()
 				}, (error) => {
 					console.error('========== 整包安装失败 ==========')
@@ -318,6 +385,9 @@ export function updateFull(updateInfo, onProgress) {
 					console.error('错误消息:', error.message)
 					console.error('下载文件:', download.filename)
 					console.error('安装包URL:', updateInfo.downloadUrl)
+					
+					// 隐藏安装中提示
+					uni.hideLoading()
 					
 					uni.showToast({
 						title: '安装失败',
@@ -328,9 +398,14 @@ export function updateFull(updateInfo, onProgress) {
 				})
 			} else {
 				console.error('下载失败，状态码:', status)
+				
+				// 隐藏下载中提示
+				uni.hideLoading()
+				
 				uni.showToast({
-					title: '下载失败',
-					icon: 'none'
+					title: '下载失败，请检查网络后重试',
+					icon: 'none',
+					duration: 3000
 				})
 				reject(new Error('下载失败'))
 			}
@@ -442,12 +517,16 @@ export async function doUpdate(silent = true) {
 		const result = await checkUpdate()
 		console.log('检查更新结果:', JSON.stringify(result))
 		
+		// 隐藏检查中的加载提示
+		uni.hideLoading()
+		
 		if (!result.needUpdate) {
 			console.log('无需更新')
 			if (!silent) {
 				uni.showToast({
 					title: '已是最新版本',
-					icon: 'none'
+					icon: 'success',
+					duration: 2000
 				})
 			}
 			return
@@ -489,10 +568,22 @@ export async function doUpdate(silent = true) {
 		console.error('错误类型:', error.constructor.name)
 		console.error('错误消息:', error.message)
 		console.error('错误堆栈:', error.stack)
+		
+		// 隐藏所有加载提示
+		uni.hideLoading()
+		
 		if (!silent) {
+			let errorMsg = '更新失败'
+			if (error.message.includes('网络') || error.message.includes('timeout')) {
+				errorMsg = '网络连接失败，请检查网络后重试'
+			} else if (error.message.includes('下载')) {
+				errorMsg = '下载失败，请稍后重试'
+			}
+			
 			uni.showToast({
-				title: '更新失败',
-				icon: 'none'
+				title: errorMsg,
+				icon: 'none',
+				duration: 3000
 			})
 		}
 	}

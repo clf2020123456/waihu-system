@@ -11,11 +11,11 @@ import java.util.concurrent.TimeUnit;
 /**
  * 实时通话状态Service业务层处理
  * 使用Redis存储实时通话状态，避免频繁操作数据库
- * 
+ *
  * @author ruoyi
  */
 @Service
-public class ActiveCallServiceImpl implements IActiveCallService 
+public class ActiveCallServiceImpl implements IActiveCallService
 {
     @Autowired
     private RedisCache redisCache;
@@ -24,7 +24,7 @@ public class ActiveCallServiceImpl implements IActiveCallService
     private static final String ACTIVE_CALL_KEY_PREFIX = "active_call:";
 
     /** 通话状态过期时间：100分钟（防止异常情况下状态未清除）*/
-    private static final Integer EXPIRE_TIME = 100;
+    private static final Integer EXPIRE_TIME = 10;
 
     /**
      * 构建Redis key
@@ -35,7 +35,7 @@ public class ActiveCallServiceImpl implements IActiveCallService
 
     /**
      * 设置用户正在拨打的电话状态
-     * 
+     *
      * @param userId 用户ID
      * @param activeCall 通话信息
      */
@@ -52,7 +52,7 @@ public class ActiveCallServiceImpl implements IActiveCallService
 
     /**
      * 获取用户正在拨打的电话状态
-     * 
+     *
      * @param userId 用户ID
      * @return 通话信息
      */
@@ -67,7 +67,7 @@ public class ActiveCallServiceImpl implements IActiveCallService
 
     /**
      * 清除用户的通话状态
-     * 
+     *
      * @param userId 用户ID
      */
     @Override
@@ -81,7 +81,7 @@ public class ActiveCallServiceImpl implements IActiveCallService
 
     /**
      * 检查用户是否正在通话
-     * 
+     *
      * @param userId 用户ID
      * @return 是否正在通话
      */

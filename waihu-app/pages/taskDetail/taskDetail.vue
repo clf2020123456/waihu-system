@@ -203,7 +203,10 @@ export default {
       pageNum: 1, // 当前页码
       pageSize: 10, // 每页显示数量
       total: 0, // 总记录数
-      totalDialedCount: 0 // 总的已拨打数量
+      totalDialedCount: 0, // 总的已拨打数量
+      // SIM卡相关
+      simCards: [], // SIM卡列表
+      currentSimSlot: -1 // 当前选择的SIM卡槽 (-1表示默认)
     };
   },
   computed: {
@@ -237,6 +240,9 @@ export default {
     // 加载标签数据
     this.loadPhoneStatusTags();
     this.loadUserDefinedTags();
+    
+    // 获取SIM卡列表并加载选择的卡
+    this.getSIMCards();
     
     if (this.taskId) {
       // 加载客户列表
@@ -586,8 +592,45 @@ export default {
       console.log(`开始拨打给${customer.phone}`);
       
       try {
-        plus.device.dial(customer.phone, false); // false表示打开拨号界面
+        // #ifdef APP-PLUS
+        if (plus.os.name === 'Android' && this.simCards.length > 1 && this.currentSimSlot !== -1) {
+          // 多卡情况，使用Intent指定卡槽
+          console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话: ${customer.phone}`);
+          
+          const main = plus.android.runtimeMainActivity();
+          const Intent = plus.android.importClass('android.content.Intent');
+          const Uri = plus.android.importClass('android.net.Uri');
+          
+          // 使用ACTION_DIAL而不是ACTION_CALL（不需要CALL_PHONE权限）
+          const intent = new Intent(Intent.ACTION_DIAL);
+          intent.setData(Uri.parse('tel:' + customer.phone));
+          
+          // 指定SIM卡槽
+          const simCard = this.simCards.find(sim => sim.slotIndex === this.currentSimSlot);
+          if (simCard && simCard.subscriptionId) {
+            // 尝试多种方式设置SIM卡槽（不同厂商可能使用不同的参数名）
+            intent.putExtra('com.android.phone.extra.slot', this.currentSimSlot);
+            intent.putExtra('subscription', simCard.subscriptionId);
+            intent.putExtra('Subscription', simCard.subscriptionId);
+            intent.putExtra('simSlot', this.currentSimSlot);
+            intent.putExtra('phone', this.currentSimSlot);
+            intent.putExtra('com.android.phone.DialerIndex', this.currentSimSlot);
+            console.log(`已设置SIM卡参数: slotIndex=${this.currentSimSlot}, subscriptionId=${simCard.subscriptionId}`);
+          }
+          
+          main.startActivity(intent);
+          console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话成功`);
+        } else {
+          // 单卡或未指定卡槽，使用默认方式
+          plus.device.dial(customer.phone, false); // false表示打开拨号界面
+          console.log(`拨打电话成功: ${customer.phone}`);
+        }
+        // #endif
+        
+        // #ifndef APP-PLUS
+        plus.device.dial(customer.phone, false);
         console.log(`拨打电话成功: ${customer.phone}`);
+        // #endif
         
         // 开始录音
         this.startCallRecording(callRecord, () => {
@@ -954,6 +997,107 @@ export default {
       }
       
       return pages;
+    },
+    
+    // 获取SIM卡列表
+    async getSIMCards() {
+      try {
+        // #ifdef APP-PLUS
+        if (plus.os.name === 'Android') {
+          const main = plus.android.runtimeMainActivity();
+          const Context = plus.android.importClass('android.content.Context');
+          const SubscriptionManager = plus.android.importClass('android.telephony.SubscriptionManager');
+          
+          // 获取SubscriptionManager
+          const subscriptionManager = main.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
+          
+          // 获取所有激活的SIM卡
+          const activeSubscriptions = subscriptionManager.getActiveSubscriptionInfoList();
+          
+          if (activeSubscriptions) {
+            const simList = [];
+            
+            // 使用plus.android.invoke来调用size()方法
+            const listSize = plus.android.invoke(activeSubscriptions, 'size');
+            console.log(`检测到SIM卡数量: ${listSize}`);
+            
+            if (listSize > 0) {
+              for (let i = 0; i < listSize; i++) {
+                try {
+                  // 使用plus.android.invoke来调用get()方法
+                  const subInfo = plus.android.invoke(activeSubscriptions, 'get', i);
+                  
+                  // 获取SIM卡信息
+                  const simSlotIndex = plus.android.invoke(subInfo, 'getSimSlotIndex');
+                  const subscriptionId = plus.android.invoke(subInfo, 'getSubscriptionId');
+                  const carrierName = plus.android.invoke(subInfo, 'getCarrierName');
+                  const displayName = plus.android.invoke(subInfo, 'getDisplayName');
+                  const number = plus.android.invoke(subInfo, 'getNumber');
+                  
+                  simList.push({
+                    slotIndex: simSlotIndex,
+                    carrierName: carrierName ? carrierName.toString() : `卡${simSlotIndex + 1}`,
+                    displayName: displayName ? displayName.toString() : `卡${simSlotIndex + 1}`,
+                    number: number ? number.toString() : '',
+                    subscriptionId: subscriptionId
+                  });
+                  
+                  console.log(`SIM卡${i + 1}信息:`, {
+                    slotIndex: simSlotIndex,
+                    subscriptionId: subscriptionId,
+                    carrierName: carrierName ? carrierName.toString() : '',
+                    displayName: displayName ? displayName.toString() : '',
+                    number: number ? number.toString() : ''
+                  });
+                } catch (e) {
+                  console.error(`获取SIM卡${i + 1}信息失败:`, e);
+                }
+              }
+              
+              this.simCards = simList;
+              console.log(`✅ 成功获取 ${simList.length} 张SIM卡信息`);
+              
+              // 从本地存储加载之前在首页选择的SIM卡
+              const savedSimSlot = uni.getStorageSync('selectedSimSlot');
+              
+              // 如果只有一张卡，默认选择
+              if (simList.length === 1) {
+                this.currentSimSlot = simList[0].slotIndex;
+                console.log(`只有一张卡，默认选择卡槽 ${this.currentSimSlot}`);
+              } else if (savedSimSlot !== undefined && savedSimSlot !== null && savedSimSlot !== '') {
+                // 多张卡且之前有选择，恢复之前的选择
+                const savedSlot = parseInt(savedSimSlot);
+                // 验证保存的卡槽是否仍然有效
+                if (simList.some(sim => sim.slotIndex === savedSlot)) {
+                  this.currentSimSlot = savedSlot;
+                  console.log(`✅ 成功加载首页选择的卡槽: ${this.currentSimSlot}`);
+                  
+                  // 显示提示
+                  const simCard = simList.find(sim => sim.slotIndex === savedSlot);
+                  const cardName = simCard ? simCard.displayName : `卡${savedSlot + 1}`;
+                  uni.showToast({
+                    title: `当前使用${cardName}`,
+                    icon: 'none',
+                    duration: 1500
+                  });
+                } else {
+                  console.log('之前选择的卡槽已无效');
+                }
+              }
+            } else {
+              console.log('未检测到激活的SIM卡');
+              this.simCards = [];
+            }
+          } else {
+            console.log('getActiveSubscriptionInfoList返回null');
+            this.simCards = [];
+          }
+        }
+        // #endif
+      } catch (error) {
+        console.error('获取SIM卡列表失败:', error);
+        this.simCards = [];
+      }
     }
   }
 };

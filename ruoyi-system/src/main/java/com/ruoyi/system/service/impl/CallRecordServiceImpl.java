@@ -7,6 +7,7 @@ import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.CallRecordMapper;
@@ -71,6 +72,10 @@ public class CallRecordServiceImpl implements ICallRecordService
             } catch (Exception e) {
                 // 如果获取不到当前用户ID（如后台任务），保持为null
             }
+        }
+        if(StringUtils.isNotEmpty(callRecord.getCallRecordingUrl())){
+            callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://localhost:8085","http://xcx.longkangjk.com:8081"));
+            callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://192.168.0.101:8080","http://111.23.151.15:81/dev-api"));
         }
         callRecord.setCreateTime(DateUtils.getNowDate());
         return callRecordMapper.insertCallRecord(callRecord);

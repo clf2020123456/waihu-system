@@ -8,6 +8,9 @@
 			<view class="floating-content">
 				<text class="floating-customer-name">📞 {{ floatingData.customerName }}</text>
 				<text class="floating-phone">{{ floatingData.phone }}</text>
+				<text v-if="floatingData.batchNo" class="floating-batch">
+					🏷️ 批次号: {{ floatingData.batchNo }}
+				</text>
 				<text v-if="floatingData.consumptionAmount !== null && floatingData.consumptionAmount !== undefined" class="floating-amount">
 					💰 消费金额: ¥{{ floatingData.consumptionAmount }}
 				</text>
@@ -34,15 +37,53 @@
 		
 		<view class="task-list">
 			<view class="list-header">
-				<text class="list-title">任务列表</text>
-				<view class="header-right-actions">
-					<!-- SIM卡设置按钮（仅在多卡时显示） -->
-					<view class="sim-setting-btn" @click="openSimSettings">
-						<text class="sim-setting-icon">📱</text>
-						<text class="sim-setting-text">{{ currentSimSlot === -1 ? '选择卡' : `卡${currentSimSlot + 1}` }}</text>
+				<!-- 第一行：一键拨号打标签开关 -->
+				<view class="header-row header-row-top">
+					<view class="instant-tag-switch-wrapper" @click="toggleInstantCallTagging">
+						<text class="instant-tag-label">一键拨号打标签</text>
+						<view class="tag-switch" :class="{ 'tag-switch-on': enableInstantCallTagging }">
+							<view class="tag-switch-handle"></view>
+						</view>
 					</view>
-					<view class="refresh-btn" @click="loadTaskList">
-						<text class="refresh-icon">🔄</text>
+				</view>
+				
+				<!-- 第二行：筛选项 + 操作按钮 -->
+				<view class="header-row header-row-bottom">
+					<view class="list-title-wrapper">
+						<!-- <text class="list-title">任务列表</text> -->
+						<view class="task-type-filter">
+							<view 
+								class="filter-tab" 
+								:class="{ 'filter-tab-active': taskTypeFilter === 'all' }" 
+								@click="filterTaskType('all')"
+							>
+								<text>全部</text>
+							</view>
+							<view 
+								class="filter-tab" 
+								:class="{ 'filter-tab-active': taskTypeFilter === 'batch' }" 
+								@click="filterTaskType('batch')"
+							>
+								<text>批量任务</text>
+							</view>
+							<view 
+								class="filter-tab" 
+								:class="{ 'filter-tab-active': taskTypeFilter === 'single' }" 
+								@click="filterTaskType('single')"
+							>
+								<text>一键任务</text>
+							</view>
+						</view>
+					</view>
+					<view class="header-right-actions">
+						<!-- SIM卡设置按钮（仅在多卡时显示） -->
+						<view class="sim-setting-btn" @click="openSimSettings">
+							<text class="sim-setting-icon">📱</text>
+							<text class="sim-setting-text">{{ currentSimSlot === -1 ? '选择卡' : `卡${currentSimSlot + 1}` }}</text>
+						</view>
+						<view class="refresh-btn" @click="loadTaskList">
+							<text class="refresh-icon">🔄</text>
+						</view>
 					</view>
 				</view>
 			</view>
@@ -71,78 +112,75 @@
 									</view>
 								</view>
 							</view>
-							<view class="header-actions">
-								<view class="task-status" :class="getStatusClass(item.taskStatus)">
-									<text>{{ getStatusText(item.taskStatus) }}</text>
-								</view>
-					<!-- 根据任务类型显示不同按钮 -->
-					<template v-if="isPhoneTask(item.taskName)">
-							<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(item)">
-								{{ isBatchTask(item) ? '批量拨号' : '单个拨号' }}
-							</button>
-								<!-- 显示终止按钮（如果正在发送） -->
-								<template v-if="sendingTasks.includes(item.id)">
-									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
-										终止拨号
-									</button>
-								</template>
-								<!-- 间隔时间设置 -->
-								<view class="interval-setting">
-									<text class="interval-label">间隔</text>
-									<text class="interval-value">
-										{{ getIntervalDisplayText(item) }}
-									</text>
-									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
-										编辑
-									</button>
-								</view>
-							</template>
-					<template v-else-if="isSmsTask(item.taskName)">
-							<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(item)">
-								{{ isBatchTask(item) ? '批量短信' : '单个短信' }}
-							</button>
-								<!-- 显示终止按钮（如果正在发送） -->
-								<template v-if="sendingTasks.includes(item.id)">
-									<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
-										终止短信
-									</button>
-								</template>
-								<!-- 间隔时间设置 -->
-								<view class="interval-setting">
-									<text class="interval-label">间隔</text>
-									<text class="interval-value">
-										{{ getIntervalDisplayText(item) }}
-									</text>
-									<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
-										编辑
-									</button>
-								</view>
-							</template>
+					<view class="header-actions">
+						<view class="task-status" :class="getStatusClass(item.taskStatus)">
+							<text>{{ getStatusText(item.taskStatus) }}</text>
 						</view>
-					</view>
-					
-					<view class="task-info">
-						<view class="info-item">
-							<text class="info-label">号码数量</text>
-							<text class="info-value"  style="margin-left: 10rpx;">{{ item.customerCount || 0 }}</text>
+				<!-- 根据任务类型显示不同按钮 -->
+				<template v-if="isPhoneTask(item.taskName)">
+						<button class="dial-btn" :disabled="sendingTasks.length > 0" @click.stop="startTaskAutoCall(item)">
+							{{ isBatchTask(item) ? '批量拨号' : '单个拨号' }}
+						</button>
+							<!-- 显示终止按钮（如果正在发送） -->
+							<template v-if="sendingTasks.includes(item.id)">
+								<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
+									终止拨号
+								</button>
+							</template>
+						</template>
+				<template v-else-if="isSmsTask(item.taskName)">
+						<button class="sms-btn" :disabled="sendingTasks.length > 0" @click.stop="sendBatchSmsDirect(item)">
+							{{ isBatchTask(item) ? '批量短信' : '单个短信' }}
+						</button>
+							<!-- 显示终止按钮（如果正在发送） -->
+							<template v-if="sendingTasks.includes(item.id)">
+								<button class="stop-btn" @click.stop="stopBatchSms(item.id)">
+									终止短信
+								</button>
+							</template>
+					</template>
+					<!-- 间隔设置和删除按钮 -->
+					<view class="interval-delete-wrapper">
+						<view class="interval-setting">
+							<text class="interval-label">间隔</text>
+							<text class="interval-value">
+								{{ getIntervalDisplayText(item) }}
+							</text>
+							<button class="edit-interval-btn" :disabled="sendingTasks.length > 0" @click.stop="showIntervalEditor(item)">
+								编辑
+							</button>
 						</view>
+						<!-- 删除按钮 -->
+						<button class="delete-btn" :disabled="sendingTasks.length > 0" @click.stop="sendingTasks.length === 0 && deleteTask(item)">
+							删除
+						</button>
 					</view>
+				</view>
+			</view>
+			
+			<view class="task-info">
+				<view class="info-item">
+					<text class="info-label">号码数量</text>
+					<text class="info-value"  style="margin-left: 10rpx;">{{ item.customerCount || 0 }}</text>
+				</view>
+			</view>
 					</template>
 					
-					<!-- 一键请求项 -->
-					<template v-else-if="item.itemType === 'instantRequest'">
-						<view class="task-header">
-							<view class="task-name-row">
-								<text class="task-name">
-									{{ item.requestType === '1' ? '🔔 一键拨号' : '💬 一键短信' }}
-								</text>
-							</view>
-							<view class="header-actions">
-								<view class="task-status" :class="getInstantRequestStatusClass(item.status)">
-									<text>{{ getInstantRequestStatusText(item.status) }}</text>
-								</view>
+				<!-- 一键请求项 -->
+				<template v-else-if="item.itemType === 'instantRequest'">
+					<view class="task-header">
+						<view class="task-name-row">
+							<text class="task-name">
+								{{ item.requestType === '1' ? '🔔 一键拨号' : '💬 一键短信' }}
+								<text v-if="item.customerName" style="margin-left: 10rpx; font-size: 26rpx; color: #8e8e93;">{{ item.customerName }}</text>
+							</text>
+						</view>
+						<view class="header-actions">
+							<view class="task-status" :class="getInstantRequestStatusClass(item.status)">
+								<text>{{ getInstantRequestStatusText(item.status) }}</text>
 							</view>
 						</view>
+					</view>
 						
 						<view class="task-info">
 							<view class="info-item">
@@ -153,6 +191,10 @@
 								<text class="info-label">短信内容</text>
 								<text class="info-value" style="margin-left: 10rpx;">{{ item.smsContent ? (item.smsContent.length > 10 ? item.smsContent.substring(0, 10) + '...' : item.smsContent) : '' }}</text>
 							</view>
+							<!-- 删除按钮 -->
+							<button class="delete-btn" :disabled="sendingTasks.length > 0" @click.stop="sendingTasks.length === 0 && deleteInstantRequest(item)">
+								删除
+							</button>
 						</view>
 						
 						<view v-if="item.executeTime" class="task-footer">
@@ -342,8 +384,9 @@ import { userApi } from '@/api/user.js';
 				running: 0,
 				completed: 0
 			},
-			currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
-				sendingTasks: [], // 正在发送短信/拨号的任务ID列表
+		currentFilter: 'all', // 当前过滤状态: 'all', 'running', 'completed'
+			taskTypeFilter: 'all', // 任务类型过滤: 'all'-全部, 'batch'-批量任务, 'single'-非批量任务
+			sendingTasks: [], // 正在发送短信/拨号的任务ID列表
 				defaultInterval: 5, // 默认发送间隔（秒）
 				intervalEditorVisible: false, // 时间间隔编辑器是否可见
 				currentEditTask: null, // 当前正在编辑的任务
@@ -360,14 +403,15 @@ import { userApi } from '@/api/user.js';
 				userDefinedTags: [], // 用户自定义标签列表
 				pendingCallNext: null, // 待执行的下一个拨号回调
 				currentTaskId: null, // 当前任务ID
-				// App内悬浮窗相关
-				floatingWindowVisible: false, // 悬浮窗是否可见
-				floatingData: { // 悬浮窗显示的数据
-					customerName: '',
-					phone: '',
-					consumptionAmount: null,
-					remark: ''
-				},
+			// App内悬浮窗相关
+			floatingWindowVisible: false, // 悬浮窗是否可见
+			floatingData: { // 悬浮窗显示的数据
+				customerName: '',
+				phone: '',
+				batchNo: '',
+				consumptionAmount: null,
+				remark: ''
+			},
 			instantRequestTimer: null, // 一键拨号/短信轮询定时器
 			isProcessingInstantRequest: false, // 是否正在处理一键请求
 			// 分页相关
@@ -381,47 +425,76 @@ import { userApi } from '@/api/user.js';
 			simCards: [], // SIM卡列表
 			currentSimSlot: -1, // 当前选择的SIM卡槽 (-1表示默认)
 			simSelectorVisible: false, // SIM卡选择器是否可见
-			pendingCallData: null, // 待拨打的电话数据
-			isSettingMode: false, // 是否为设置模式
-		}
-	},
-			computed: {
-				// 过滤后的任务列表（包含任务和一键请求）
-				filteredTaskList() {
-					// 合并任务和一键请求
-					const allItems = [
-						...this.taskList.map(task => ({ ...task, itemType: 'task' })),
-						...this.instantRequestList.map(req => ({ ...req, itemType: 'instantRequest' }))
-					];
-					
-					if (this.currentFilter === 'all') {
-						return allItems;
-					} else if (this.currentFilter === 'running') {
-						return allItems.filter(item => {
-							if (item.itemType === 'task') {
-								return item.taskStatus === '2';
-							} else {
-								return item.status === '1'; // 处理中
-							}
-						});
-					} else if (this.currentFilter === 'completed') {
-						return allItems.filter(item => {
-							if (item.itemType === 'task') {
-								return item.taskStatus === '3';
-							} else {
-								return item.status === '2' || item.status === '3'; // 已完成或失败
-							}
-						});
-					}
-					return allItems;
+				pendingCallData: null, // 待拨打的电话数据
+				isSettingMode: false, // 是否为设置模式
+				enableInstantCallTagging: false, // 一键拨号打标签开关
+			}
+		},
+		computed: {
+			// 过滤后的任务列表（包含任务和一键请求）
+			filteredTaskList() {
+				// 合并任务和一键请求
+				let allItems = [
+					...this.taskList.map(task => ({ ...task, itemType: 'task' })),
+					...this.instantRequestList.map(req => ({ ...req, itemType: 'instantRequest' }))
+				];
+				
+				// 先根据任务类型过滤（批量/非批量）
+				if (this.taskTypeFilter === 'batch') {
+					// 只显示批量任务（任务名包含"批量"）
+					allItems = allItems.filter(item => {
+						if (item.itemType === 'task') {
+							return item.taskName && item.taskName.includes('批量');
+						}
+						// 一键请求不算批量任务
+						return false;
+					});
+				} else if (this.taskTypeFilter === 'single') {
+					// 只显示非批量任务（一键拨号、一键短信和不包含"批量"的任务）
+					allItems = allItems.filter(item => {
+						if (item.itemType === 'instantRequest') {
+							return true;
+						} else if (item.itemType === 'task') {
+							return !item.taskName || !item.taskName.includes('批量');
+						}
+						return false;
+					});
 				}
-			},
+				
+				// 再根据任务状态过滤
+				if (this.currentFilter === 'all') {
+					return allItems;
+				} else if (this.currentFilter === 'running') {
+					return allItems.filter(item => {
+						if (item.itemType === 'task') {
+							return item.taskStatus === '2';
+						} else {
+							return item.status === '1'; // 处理中
+						}
+					});
+				} else if (this.currentFilter === 'completed') {
+					return allItems.filter(item => {
+						if (item.itemType === 'task') {
+							return item.taskStatus === '3';
+						} else {
+							return item.status === '2' || item.status === '3'; // 已完成或失败
+						}
+					});
+				}
+				return allItems;
+			}
+		},
 		onLoad() {
 			this.loadTaskList();
 			this.loadPhoneStatusTags();
 			this.loadUserDefinedTags();
 			// 获取SIM卡列表
 			this.getSIMCards();
+			// 加载一键拨号打标签开关状态
+			const savedInstantTagging = uni.getStorageSync('enableInstantCallTagging');
+			if (savedInstantTagging !== undefined && savedInstantTagging !== null && savedInstantTagging !== '') {
+				this.enableInstantCallTagging = savedInstantTagging === 'true' || savedInstantTagging === true;
+			}
 			// 启动一键请求轮询
 			this.startInstantRequestPolling();
 		},
@@ -460,10 +533,15 @@ import { userApi } from '@/api/user.js';
 				}
 			},
 			
-			// 过滤任务列表
-			filterTasks(filterType) {
-				this.currentFilter = filterType;
-			},
+		// 过滤任务列表
+		filterTasks(filterType) {
+			this.currentFilter = filterType;
+		},
+		
+		// 过滤任务类型（批量/非批量）
+		filterTaskType(typeFilter) {
+			this.taskTypeFilter = typeFilter;
+		},
 			
 			// 日期格式化函数 - 将 Date 对象格式化为 yyyy-MM-dd HH:mm:ss
 			formatDateTime(date) {
@@ -564,18 +642,18 @@ import { userApi } from '@/api/user.js';
 					return statusMap[status] || '未知';
 				},
 				
-				// 格式化时间
-				formatTime(timeStr) {
-					if (!timeStr) return '';
-					const date = new Date(timeStr);
-					return date.toLocaleString('zh-CN', {
-						year: 'numeric',
-						month: '2-digit',
-						day: '2-digit',
-						hour: '2-digit',
-						minute: '2-digit'
-					});
-				},
+			// 格式化时间
+			formatTime(timeStr) {
+				if (!timeStr) return '';
+				const date = new Date(timeStr);
+				const year = date.getFullYear();
+				const month = String(date.getMonth() + 1).padStart(2, '0');
+				const day = String(date.getDate()).padStart(2, '0');
+				const hours = String(date.getHours()).padStart(2, '0');
+				const minutes = String(date.getMinutes()).padStart(2, '0');
+				const seconds = String(date.getSeconds()).padStart(2, '0');
+				return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+			},
 				
 		// 处理列表项点击
 		handleItemClick(item) {
@@ -1101,53 +1179,56 @@ import { userApi } from '@/api/user.js';
 					console.log('consumptionAmount', callRecord.consumptionAmount);
 					console.log('通话开始时间:', new Date(callRecord.callStartTime).toLocaleString());
 					
-				// 显示悬浮窗（传入客户名称、电话、消费金额、备注）
-				this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.consumptionAmount, customer.customerRemark);
+			// 显示悬浮窗（传入客户名称、电话、批次号、消费金额、备注）
+			this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.batchNo, customer.consumptionAmount, customer.customerRemark);
 				
 				// 上报实时通话状态到服务器
 				this.reportActiveCall(customer, taskId, task);
 					
-					// 使用Intent进行拨号，支持指定SIM卡（Android App端）
-					try {
-						// #ifdef APP-PLUS
-						if (plus.os.name === 'Android' && this.simCards.length > 1 && this.currentSimSlot !== -1) {
-							// 多卡情况，使用Intent指定卡槽
-							console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话: ${customer.phone}`);
-							
-							const main = plus.android.runtimeMainActivity();
-							const Intent = plus.android.importClass('android.content.Intent');
-							const Uri = plus.android.importClass('android.net.Uri');
-							
-							// 使用ACTION_DIAL而不是ACTION_CALL（不需要CALL_PHONE权限）
-							const intent = new Intent(Intent.ACTION_DIAL);
-							intent.setData(Uri.parse('tel:' + customer.phone));
-							
-							// 指定SIM卡槽（注意：部分厂商可能不支持）
-							const simCard = this.simCards.find(sim => sim.slotIndex === this.currentSimSlot);
-							if (simCard && simCard.subscriptionId) {
-								// 尝试多种方式设置SIM卡槽（不同厂商可能使用不同的参数名）
-								intent.putExtra('com.android.phone.extra.slot', this.currentSimSlot);
-								intent.putExtra('subscription', simCard.subscriptionId);
-								intent.putExtra('Subscription', simCard.subscriptionId);
-								intent.putExtra('simSlot', this.currentSimSlot);
-								intent.putExtra('phone', this.currentSimSlot);
-								intent.putExtra('com.android.phone.DialerIndex', this.currentSimSlot);
-								console.log(`已设置SIM卡参数: slotIndex=${this.currentSimSlot}, subscriptionId=${simCard.subscriptionId}`);
-							}
-							
-							main.startActivity(intent);
-							console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话成功`);
-						} else {
-							// 单卡或未指定卡槽，使用默认方式
-							plus.device.dial(customer.phone, false); // false表示打开拨号界面
-							console.log(`拨打电话成功: ${customer.phone}`);
-						}
-						// #endif
+			// 使用Intent进行拨号，支持指定SIM卡（Android App端）- 强制使用ACTION_CALL直接拨打
+			try {
+				// #ifdef APP-PLUS
+				if (plus.os.name === 'Android') {
+					const main = plus.android.runtimeMainActivity();
+					const Intent = plus.android.importClass('android.content.Intent');
+					const Uri = plus.android.importClass('android.net.Uri');
+					
+					// 使用ACTION_CALL直接拨打电话（需要CALL_PHONE权限）
+					const intent = new Intent(Intent.ACTION_CALL);
+					intent.setData(Uri.parse('tel:' + customer.phone));
+					
+					// 如果是多卡且已选择卡槽，指定SIM卡槽
+					if (this.simCards.length > 1 && this.currentSimSlot !== -1) {
+						console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话: ${customer.phone}`);
 						
-						// #ifndef APP-PLUS
-						plus.device.dial(customer.phone, false);
-						console.log(`拨打电话成功: ${customer.phone}`);
-						// #endif
+						const simCard = this.simCards.find(sim => sim.slotIndex === this.currentSimSlot);
+						if (simCard && simCard.subscriptionId) {
+							// 尝试多种方式设置SIM卡槽（不同厂商可能使用不同的参数名）
+							intent.putExtra('com.android.phone.extra.slot', this.currentSimSlot);
+							intent.putExtra('subscription', simCard.subscriptionId);
+							intent.putExtra('Subscription', simCard.subscriptionId);
+							intent.putExtra('simSlot', this.currentSimSlot);
+							intent.putExtra('phone', this.currentSimSlot);
+							intent.putExtra('com.android.phone.DialerIndex', this.currentSimSlot);
+							console.log(`已设置SIM卡参数: slotIndex=${this.currentSimSlot}, subscriptionId=${simCard.subscriptionId}`);
+						}
+					} else {
+						console.log(`直接拨打电话（单卡或默认卡）: ${customer.phone}`);
+					}
+					
+					main.startActivity(intent);
+					console.log(`拨打电话成功: ${customer.phone}`);
+				} else {
+					// iOS或其他平台，使用默认方式
+					plus.device.dial(customer.phone, true);
+					console.log(`拨打电话成功: ${customer.phone}`);
+				}
+				// #endif
+				
+				// #ifndef APP-PLUS
+				plus.device.dial(customer.phone, true);
+				console.log(`拨打电话成功: ${customer.phone}`);
+				// #endif
 						
 						// 显示提示：引导用户点击系统录音按钮
 						uni.showToast({
@@ -1488,6 +1569,20 @@ import { userApi } from '@/api/user.js';
 							// 关闭打标签，默认设置为"已拨号"
 							callRecord.tags = '已拨号';
 							console.log('打标签已关闭，默认设置标签为: 已拨号');
+							try {
+								const customerId =customer.customerId;
+								if (customerId) {
+									await put('/system/customer', {
+										id: customerId,
+										tags: '已拨号'
+									});
+									console.log('客户标签已同步更新为: 已拨号');
+								} else {
+									console.log('无客户ID，不更新客户表，但通话记录会记录标签');
+								}
+							} catch (error) {
+								console.error('更新客户标签失败:', error);
+							}
 							
 							// 直接执行下一个拨号
 							setTimeout(() => {
@@ -1557,6 +1652,22 @@ import { userApi } from '@/api/user.js';
 							// 关闭打标签，默认设置为"已拨号"
 							callRecord.tags = '已拨号';
 							console.log('打标签已关闭，默认设置标签为: 已拨号');
+							
+							// 同步更新客户标签（只有当有客户ID时才更新）
+							try {
+								const customerId =  customer.customerId;
+								if (customerId) {
+									await put('/system/customer', {
+										id: customerId,
+										tags: '已拨号'
+									});
+									console.log('客户标签已同步更新为: 已拨号');
+								} else {
+									console.log('无客户ID，不更新客户表，但通话记录会记录标签');
+								}
+							} catch (error) {
+								console.error('更新客户标签失败:', error);
+							}
 							
 							// 直接执行下一个拨号
 							setTimeout(() => {
@@ -2381,6 +2492,80 @@ import { userApi } from '@/api/user.js';
 					});
 				},
 				
+			// 删除任务
+			async deleteTask(task) {
+				// 显示确认对话框
+				uni.showModal({
+					title: '确认删除',
+					content: `确定要删除任务"${task.taskName}"吗？`,
+					confirmText: '删除',
+					confirmColor: '#FF3B30',
+					cancelText: '取消',
+					success: async (res) => {
+						if (res.confirm) {
+							try {
+								// 调用删除接口
+								await del(`/system/task/${task.id}`);
+								
+								// 提示删除成功
+								uni.showToast({
+									title: '删除成功',
+									icon: 'success',
+									duration: 1500
+								});
+								
+								// 刷新任务列表
+								this.loadTaskList();
+							} catch (error) {
+								console.error('删除任务失败:', error);
+								uni.showToast({
+									title: error.message || '删除失败',
+									icon: 'none',
+									duration: 2000
+								});
+							}
+						}
+					}
+				});
+			},
+			
+			// 删除一键请求
+			async deleteInstantRequest(request) {
+				// 显示确认对话框
+				uni.showModal({
+					title: '确认删除',
+					content: `确定要删除这条${request.requestType === '1' ? '拨号' : '短信'}请求吗？`,
+					confirmText: '删除',
+					confirmColor: '#FF3B30',
+					cancelText: '取消',
+					success: async (res) => {
+						if (res.confirm) {
+							try {
+								// 调用删除接口
+								await del(`/system/instantRequest/${request.id}`);
+								
+								// 提示删除成功
+								uni.showToast({
+									title: '删除成功',
+									icon: 'success',
+									duration: 1500
+								});
+								
+								// 刷新列表
+								this.loadTaskList();
+							} catch (error) {
+								console.error('删除一键请求失败:', error);
+								uni.showToast({
+									title: error.message || '删除失败',
+									icon: 'none',
+									duration: 2000
+								});
+							}
+						}
+					}
+				});
+			},
+				
 			// 加载电话状态标签
 			async loadPhoneStatusTags() {
 				try {
@@ -2461,18 +2646,23 @@ import { userApi } from '@/api/user.js';
 				try {
 					// 默认更新为"已拨号"
 					if (this.currentCustomer) {
-						const customerId = this.currentCustomer.id || this.currentCustomer.customerId;
-						await put('/system/customer', {
-							id: customerId,
-							tags: '已拨号'
-						});
+ 						const customerId =  this.currentCustomer.customerId;
 						
-						// 更新通话记录中的标签
+						// 只有当有客户ID时才更新客户表
+						if (customerId) {
+							await put('/system/customer', {
+								id: customerId,
+								tags: '已拨号'
+							});
+							console.log('跳过打标签，客户表已更新为：已拨号');
+						} else {
+							console.log('跳过打标签，无客户ID，不更新客户表');
+						}
+						
+						// 无论有无客户ID，都更新通话记录中的标签
 						if (this.currentCallRecord) {
 							this.currentCallRecord.tags = '已拨号';
 						}
-						
-						console.log('跳过打标签，默认更新为：已拨号');
 					}
 				} catch (error) {
 					console.error('更新默认标签失败:', error);
@@ -2482,6 +2672,45 @@ import { userApi } from '@/api/user.js';
 					this.currentCustomer = null;
 					
 					// 执行下一个拨号
+					if (this.pendingCallNext) {
+						this.pendingCallNext();
+						this.pendingCallNext = null;
+					}
+				}
+			},
+			
+			// 自动给当前客户打"已拨号"标签并关闭弹窗（处理冲突）
+			async autoTagCurrentCustomerAndClose() {
+				try {
+					// 如果有当前客户，给它打"已拨号"标签
+					if (this.currentCustomer) {
+						const customerId = this.currentCustomer.id || this.currentCustomer.customerId;
+						
+						// 只有当有客户ID时才更新客户表
+						if (customerId) {
+							await put('/system/customer', {
+								id: customerId,
+								tags: '已拨号'
+							});
+							console.log('自动给当前客户打标签：已拨号');
+						} else {
+							console.log('自动打标签，无客户ID，不更新客户表');
+						}
+						
+						// 无论有无客户ID，都更新通话记录中的标签
+						if (this.currentCallRecord) {
+							this.currentCallRecord.tags = '已拨号';
+						}
+					}
+				} catch (error) {
+					console.error('自动打标签失败:', error);
+				} finally {
+					// 关闭弹窗并清除状态
+					this.tagSelectorVisible = false;
+					this.selectedTag = '';
+					this.currentCustomer = null;
+					
+					// 执行下一个拨号回调（如果有）
 					if (this.pendingCallNext) {
 						this.pendingCallNext();
 						this.pendingCallNext = null;
@@ -2501,17 +2730,21 @@ import { userApi } from '@/api/user.js';
 					
 					try {
 						console.log('更新客户标签:', this.currentCustomer);
-						// 更新客户标签（兼容两种ID字段）
-						const customerId =  this.currentCustomer.customerId;
+						const customerId = this.currentCustomer.customerId;
 						console.log('更新客户标签:', customerId, this.selectedTag);
-						await put('/system/customer', {
-							id: customerId,
-							tags: this.selectedTag
-						});
 						
-						console.log('标签更新成功:', this.selectedTag);
+						// 只有当有客户ID时才更新客户表
+						if (customerId) {
+							await put('/system/customer', {
+								id: customerId,
+								tags: this.selectedTag
+							});
+							console.log('客户表标签更新成功:', this.selectedTag);
+						} else {
+							console.log('确认标签，无客户ID，不更新客户表');
+						}
 						
-						// 更新通话记录中的标签
+						// 无论有无客户ID，都更新通话记录中的标签
 						if (this.currentCallRecord) {
 							this.currentCallRecord.tags = this.selectedTag;
 							console.log('通话记录标签已更新:', this.selectedTag);
@@ -2652,15 +2885,32 @@ import { userApi } from '@/api/user.js';
 		async handleInstantCallRequest(request) {
 			return new Promise((resolve, reject) => {
 				console.log('接收到拨号请求，立即拨打:', request.phone);
+				console.log('关联客户信息:', request.customerId, request.customerName);
+				
+				// 如果打标签弹窗正在显示，先处理冲突
+				if (this.tagSelectorVisible) {
+					console.log('检测到打标签弹窗正在显示，自动给当前客户打"已拨号"标签');
+					// 给当前客户默认打"已拨号"标签
+					this.autoTagCurrentCustomerAndClose();
+				}
 				
 				// 构造customer对象，用于makePhoneCallWithRecording
+				// 如果有关联的客户ID和名称，使用关联的信息；否则使用默认值
 				const customer = {
-					id: null, // 一键拨号没有客户ID
+					id: request.customerId || null, // 使用关联的客户ID
+					customerId: request.customerId || null, // 同时设置customerId字段
 					phone: request.phone,
-					customerName: '一键拨号', // 默认名称
+					customerName: request.customerName || '一键拨号', // 使用关联的客户名称
 					batchNo: null,
 					tags: null,
 					consumptionAmount: null
+				};
+				
+				console.log('构造的customer对象:', customer);
+				
+				// 构造一个伪task对象，用于判断是否需要打标签
+				const pseudoTask = {
+					enableTagging: this.enableInstantCallTagging ? '1' : '0'
 				};
 				
 				// 使用与批量拨打相同的方法，包含录音和通话记录功能
@@ -2668,7 +2918,7 @@ import { userApi } from '@/api/user.js';
 					// 通话结束回调
 					console.log('一键拨号通话结束');
 					resolve();
-				}, null); // taskId和task参数传null，因为不需要间隔设置
+				}, pseudoTask); // 传入伪task对象，用于打标签判断
 			});
 		},
 			
@@ -2742,7 +2992,7 @@ import { userApi } from '@/api/user.js';
 				});
 			},
 				
-			// 切换打标签开关
+			// 切换打标签开关（批量任务）
 			async toggleTagging(task) {
 				try {
 					const newValue = task.enableTagging === '1' ? '0' : '1';
@@ -2775,6 +3025,21 @@ import { userApi } from '@/api/user.js';
 						icon: 'none'
 					});
 				}
+			},
+			
+			// 切换一键拨号打标签开关
+			toggleInstantCallTagging() {
+				this.enableInstantCallTagging = !this.enableInstantCallTagging;
+				
+				// 保存到本地存储
+				uni.setStorageSync('enableInstantCallTagging', this.enableInstantCallTagging);
+				
+				// 提示
+				uni.showToast({
+					title: this.enableInstantCallTagging ? '已开启一键拨号打标签' : '已关闭一键拨号打标签',
+					icon: 'success',
+					duration: 1500
+				});
 			},
 				
 				// 请求存储权限
@@ -3106,23 +3371,24 @@ import { userApi } from '@/api/user.js';
 					return bestMatch;
 				},
 				
-			// 显示悬浮窗（App内悬浮窗）
-			showFloatingWindow(customerName, phone, consumptionAmount, remark) {
-				console.log('🎈 显示App内悬浮窗:', customerName, phone, '消费金额:', consumptionAmount);
-				
-				// 设置悬浮窗数据
-				this.floatingData = {
-					customerName: customerName || '未知客户',
-					phone: phone || '',
-					consumptionAmount: consumptionAmount,
-					remark: remark || ''
-				};
-				
-				// 显示悬浮窗
-				this.floatingWindowVisible = true;
-				
-				console.log('✅ App内悬浮窗已显示');
-			},
+		// 显示悬浮窗（App内悬浮窗）
+		showFloatingWindow(customerName, phone, batchNo, consumptionAmount, remark) {
+			console.log('🎈 显示App内悬浮窗:', customerName, phone, '批次号:', batchNo, '消费金额:', consumptionAmount);
+			
+			// 设置悬浮窗数据
+			this.floatingData = {
+				customerName: customerName || '未知客户',
+				phone: phone || '',
+				batchNo: batchNo || '',
+				consumptionAmount: consumptionAmount,
+				remark: remark || ''
+			};
+			
+			// 显示悬浮窗
+			this.floatingWindowVisible = true;
+			
+			console.log('✅ App内悬浮窗已显示');
+		},
 				
 			// 关闭悬浮窗（App内悬浮窗）
 			closeFloatingWindow() {
@@ -3170,106 +3436,109 @@ import { userApi } from '@/api/user.js';
 
 <style>
 	.container {
-		background-color: #f2f2f7;
+		background-color: #f5f5f7;
 		min-height: 100vh;
-		padding-bottom: 40rpx;
+		padding-bottom: 24rpx;
 	}
 	
-	/* App内悬浮窗 */
+	/* App内悬浮窗 - 优化样式 */
 	.app-floating-window {
 		position: fixed;
 		top: 80rpx;
 		right: 20rpx;
-		background: linear-gradient(135deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.85));
-		border-radius: 24rpx;
-		padding: 24rpx;
+		background: linear-gradient(135deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.88));
+		border-radius: 20rpx;
+		padding: 20rpx;
 		z-index: 9998;
-		box-shadow: 0 8rpx 32rpx rgba(0, 0, 0, 0.4);
-		backdrop-filter: blur(10px);
-		min-width: 280rpx;
-		max-width: 400rpx;
+		box-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.35);
+		backdrop-filter: blur(12px);
+		min-width: 260rpx;
+		max-width: 380rpx;
 	}
 	
-	/* 悬浮窗关闭按钮 */
+	/* 悬浮窗关闭按钮 - 优化 */
 	.floating-close-btn-top {
 		position: absolute;
 		top: 8rpx;
 		right: 8rpx;
-		width: 56rpx;
-		height: 56rpx;
+		width: 52rpx;
+		height: 52rpx;
 		background: rgba(255, 59, 48, 0.9);
 		border-radius: 50%;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 9999;
-		transition: all 0.3s ease;
+		transition: all 0.2s ease;
 	}
 	
 	.floating-close-btn-top:active {
-		transform: scale(0.9);
+		transform: scale(0.92);
 		background: rgba(255, 59, 48, 1);
 	}
 	
 	.close-text {
 		color: #FFFFFF;
-		font-size: 32rpx;
+		font-size: 28rpx;
 		font-weight: bold;
 		line-height: 1;
 	}
 	
-	/* 悬浮窗内容 */
+	/* 悬浮窗内容 - 优化 */
 	.floating-content {
 		display: flex;
 		flex-direction: column;
-		gap: 12rpx;
-		padding-top: 8rpx;
+		gap: 10rpx;
+		padding-top: 6rpx;
 	}
 	
 	.floating-customer-name {
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #FFFFFF;
 		font-weight: 600;
-		margin-bottom: 4rpx;
+		margin-bottom: 2rpx;
 	}
 	
 	.floating-phone {
-		font-size: 32rpx;
+		font-size: 30rpx;
 		color: #00FF00;
 		font-weight: bold;
 		text-align: center;
 		letter-spacing: 1rpx;
 	}
 	
+	.floating-batch {
+		font-size: 24rpx;
+		color: #FFA500;
+		font-weight: bold;
+		text-align: center;
+	}
+	
 	.floating-amount {
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #FFD700;
 		font-weight: bold;
 		text-align: center;
 	}
 	
 	.floating-remark {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #87CEEB;
 		text-align: center;
 		max-width: 100%;
 		word-wrap: break-word;
-		line-height: 1.4;
+		line-height: 1.3;
 	}
 	
-	/* 统计卡片 - iOS卡片风格 */
+	/* 统计卡片 - 优化后的iOS风格 */
 	.task-stats {
 		display: flex;
 		background: linear-gradient(135deg, #ffffff, #f8f9fc);
-		margin: 20rpx 32rpx 32rpx;
-		border-radius: 24rpx;
-		padding: 40rpx 0;
-		box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
-		transition: transform 0.2s ease;
-	}
-	
-	.task-stats:hover {
-		transform: translateY(-4rpx);
+		margin: 24rpx 24rpx 24rpx;
+		border-radius: 20rpx;
+		padding: 32rpx 0;
+		box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.06);
+		transition: all 0.2s ease;
 	}
 	
 	.stats-item {
@@ -3278,48 +3547,46 @@ import { userApi } from '@/api/user.js';
 		position: relative;
 		cursor: pointer;
 		transition: all 0.3s ease;
-		padding: 8rpx;
-		border-radius: 16rpx;
+		padding: 12rpx 8rpx;
+		border-radius: 12rpx;
+		margin: 0 8rpx;
 	}
 	
 	.stats-item:active {
-		transform: scale(0.95);
+		transform: scale(0.96);
 	}
 	
 	.stats-item-active {
-		background: linear-gradient(135deg, #007AFF15, #007AFF25);
-		box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.2);
+		background: linear-gradient(135deg, #007AFF08, #007AFF15);
 	}
 	
 	.stats-item:not(:last-child)::after {
 		content: '';
 		position: absolute;
-		right: 0;
-		top: 20rpx;
-		bottom: 20rpx;
+		right: -8rpx;
+		top: 16rpx;
+		bottom: 16rpx;
 		width: 1rpx;
-		background-color: #e5e5ea;
+		background: linear-gradient(to bottom, transparent, #e5e5ea 20%, #e5e5ea 80%, transparent);
 	}
 	
 	.stats-number {
-		font-size: 52rpx;
+		font-size: 48rpx;
 		font-weight: 700;
 		color: #007AFF;
 		display: block;
-		margin-bottom: 8rpx;
+		margin-bottom: 6rpx;
 		letter-spacing: -1rpx;
-		text-shadow: 0 1rpx 2rpx rgba(0, 122, 255, 0.2);
 		transition: all 0.3s ease;
 	}
 	
 	.stats-item-active .stats-number {
 		color: #007AFF;
-		transform: scale(1.05);
-		text-shadow: 0 2rpx 4rpx rgba(0, 122, 255, 0.3);
+		transform: scale(1.08);
 	}
 	
 	.stats-label {
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #8e8e93;
 		display: block;
 		font-weight: 500;
@@ -3331,129 +3598,216 @@ import { userApi } from '@/api/user.js';
 		font-weight: 600;
 	}
 	
-	/* 任务列表区域 */
+	/* 任务列表区域 - 优化布局 */
 	.task-list {
-		background: linear-gradient(135deg, #ffffff, #f8f9fc);
-		margin: 0 32rpx;
-		border-radius: 24rpx;
+		background: #ffffff;
+		margin: 0 24rpx 24rpx;
+		border-radius: 20rpx;
 		overflow: hidden;
-		box-shadow: 0 4rpx 20rpx rgba(0, 0, 0, 0.1);
+		box-shadow: 0 2rpx 16rpx rgba(0, 0, 0, 0.06);
 		transition: all 0.2s ease;
-	}
-	
-	.task-list:hover {
-		box-shadow: 0 6rpx 24rpx rgba(0, 0, 0, 0.12);
 	}
 	
 	.list-header {
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: 32rpx 32rpx 24rpx;
+		flex-direction: column;
+		gap: 16rpx;
+		padding: 24rpx 24rpx 20rpx;
 		border-bottom: 1rpx solid #f2f2f7;
 	}
 	
+	.header-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		width: 100%;
+	}
+	
+	.header-row-top {
+		justify-content: flex-start;
+	}
+	
+	.header-row-bottom {
+		justify-content: space-between;
+		align-items: flex-start;
+	}
+	
+	.list-title-wrapper {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 12rpx;
+	}
+	
 	.list-title {
-		font-size: 36rpx;
+		font-size: 32rpx;
 		font-weight: 700;
 		color: #000000;
 		letter-spacing: -0.5rpx;
 	}
 	
+	.task-type-filter {
+		display: inline-flex;
+		align-items: center;
+		gap: 8rpx;
+	}
+	
+	.filter-tab {
+		padding: 8rpx 18rpx;
+		font-size: 22rpx;
+		color: #5e6278;
+		border-radius: 10rpx;
+		transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+		cursor: pointer;
+		white-space: nowrap;
+		font-weight: 500;
+		position: relative;
+		overflow: hidden;
+		background: #f5f7fa;
+	}
+	
+	.filter-tab:active {
+		transform: scale(0.96);
+	}
+	
+	.filter-tab-active {
+		background: linear-gradient(135deg, #007AFF 0%, #0051D5 100%);
+		color: #ffffff;
+		font-weight: 600;
+		box-shadow: 0 4rpx 12rpx rgba(0, 122, 255, 0.35),
+		            0 2rpx 4rpx rgba(0, 122, 255, 0.25);
+		transform: translateY(-1rpx);
+	}
+	
+	.filter-tab-active::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, transparent 100%);
+		pointer-events: none;
+	}
+	
 	.header-right-actions {
 		display: flex;
 		align-items: center;
-		gap: 16rpx;
+		gap: 12rpx;
+		flex-shrink: 0;
+		flex-wrap: wrap;
+	}
+	
+	/* 一键拨号打标签开关 */
+	.instant-tag-switch-wrapper {
+		display: flex;
+		align-items: center;
+		gap: 6rpx;
+		background-color: #f2f2f7;
+		border-radius: 14rpx;
+		padding: 10rpx 16rpx;
+		transition: all 0.2s ease;
+	}
+	
+	.instant-tag-switch-wrapper:active {
+		background-color: #e5e5ea;
+		transform: scale(0.96);
+	}
+	
+	.instant-tag-label {
+		font-size: 22rpx;
+		color: #007AFF;
+		font-weight: 600;
+		white-space: nowrap;
 	}
 	
 	.sim-setting-btn {
 		display: flex;
 		align-items: center;
-		gap: 8rpx;
+		gap: 6rpx;
 		background-color: #f2f2f7;
-		border-radius: 16rpx;
-		padding: 12rpx 20rpx;
+		border-radius: 14rpx;
+		padding: 10rpx 16rpx;
 		transition: all 0.2s ease;
-		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
 	}
 	
 	.sim-setting-btn:active {
 		background-color: #e5e5ea;
-		transform: scale(0.95);
+		transform: scale(0.96);
 	}
 	
 	.sim-setting-icon {
-		font-size: 28rpx;
+		font-size: 26rpx;
 	}
 	
 	.sim-setting-text {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #007AFF;
 		font-weight: 600;
 	}
 	
 	.refresh-btn {
-		width: 64rpx;
-		height: 64rpx;
+		width: 56rpx;
+		height: 56rpx;
 		background-color: #f2f2f7;
-		border-radius: 16rpx;
+		border-radius: 14rpx;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		transition: all 0.2s ease;
-		box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
 	}
 	
 	.refresh-btn:active {
 		background-color: #e5e5ea;
-		transform: scale(0.95);
+		transform: scale(0.96);
 	}
 	
 	.refresh-icon {
-		font-size: 32rpx;
+		font-size: 28rpx;
 		color: #007AFF;
 	}
 	
-	/* 加载状态 */
+	/* 加载状态 - 优化 */
 	.loading {
-		padding: 80rpx 32rpx;
+		padding: 60rpx 24rpx;
 		text-align: center;
 	}
 	
 	.loading text {
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #8e8e93;
 	}
 	
-	/* 空状态 */
+	/* 空状态 - 优化 */
 	.empty {
-		padding: 120rpx 32rpx;
+		padding: 100rpx 24rpx;
 		text-align: center;
 	}
 	
 	.empty-icon {
-		font-size: 80rpx;
+		font-size: 72rpx;
 		display: block;
-		margin-bottom: 24rpx;
-		opacity: 0.6;
+		margin-bottom: 20rpx;
+		opacity: 0.5;
 	}
 	
 	.empty-text {
-		font-size: 32rpx;
+		font-size: 28rpx;
 		color: #8e8e93;
 		font-weight: 500;
 	}
 	
-	/* 任务项 */
+	/* 任务项 - 优化布局 */
 	.task-items {
-		padding: 0 32rpx 32rpx;
+		padding: 0 24rpx 24rpx;
 	}
 	
 	.task-item {
-		padding: 32rpx 0;
-		border-bottom: 1rpx solid #f2f2f7;
-		transition: background-color 0.2s ease, transform 0.2s ease;
-		overflow: hidden;
+		position: relative;
+		padding: 24rpx 0;
+		border-bottom: 1rpx solid #f8f8f8;
+		transition: background-color 0.2s ease;
+		overflow: visible;
 	}
 	
 	.task-item:last-child {
@@ -3461,25 +3815,24 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.task-item:active {
-		background-color: #f2f2f7;
-		transform: scale(0.98);
+		background-color: #fafafa;
 	}
 	
 	.task-header {
 		display: flex;
 		flex-direction: column;
-		margin-bottom: 16rpx;
+		margin-bottom: 12rpx;
 	}
 	
 	.task-name-row {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin-bottom: 8rpx;
+		margin-bottom: 12rpx;
 	}
 	
 	.task-name {
-		font-size: 32rpx;
+		font-size: 30rpx;
 		font-weight: 600;
 		color: #000000;
 		letter-spacing: -0.3rpx;
@@ -3492,23 +3845,23 @@ import { userApi } from '@/api/user.js';
 	.tag-switch-wrapper {
 		display: flex;
 		align-items: center;
-		gap: 8rpx;
-		margin-left: 16rpx;
+		gap: 6rpx;
+		margin-left: auto;
 		flex-shrink: 0;
 	}
 	
 	.tag-switch-label {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
 	}
 	
 	.tag-switch {
-		width: 80rpx;
-		height: 40rpx;
+		width: 74rpx;
+		height: 38rpx;
 		background-color: #e5e5ea;
-		border-radius: 20rpx;
+		border-radius: 19rpx;
 		position: relative;
-		transition: background-color 0.3s ease;
+		transition: background-color 0.25s ease;
 	}
 	
 	.tag-switch-on {
@@ -3516,19 +3869,19 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.tag-switch-handle {
-		width: 36rpx;
-		height: 36rpx;
+		width: 34rpx;
+		height: 34rpx;
 		background-color: #ffffff;
-		border-radius: 18rpx;
+		border-radius: 17rpx;
 		position: absolute;
 		top: 2rpx;
 		left: 2rpx;
-		transition: left 0.3s ease;
-		box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.2);
+		transition: left 0.25s ease;
+		box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.15);
 	}
 	
 	.tag-switch-on .tag-switch-handle {
-		left: 42rpx;
+		left: 38rpx;
 	}
 	
 	.tag-switch-disabled {
@@ -3537,169 +3890,212 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.task-status {
-		padding: 8rpx 16rpx;
-		border-radius: 12rpx;
-		font-size: 24rpx;
+		padding: 6rpx 14rpx;
+		border-radius: 10rpx;
+		font-size: 22rpx;
 		font-weight: 600;
 		text-align: center;
-		min-width: 80rpx;
-		box-shadow: 0 2rpx 4rpx rgba(0, 0, 0, 0.1);
+		min-width: 72rpx;
 	}
 	
 	.status-pending {
-		background: linear-gradient(135deg, #fff3cd, #ffeeba);
-		color: #856404;
+		background: #fff8e1;
+		color: #f57f17;
 	}
 	
 	.status-running {
-		background: linear-gradient(135deg, #d1ecf1, #bee5eb);
-		color: #0c5460;
+		background: #e3f2fd;
+		color: #1565c0;
 	}
 	
 	.status-completed {
-		background: linear-gradient(135deg, #d4edda, #c3e6cb);
-		color: #155724;
+		background: #e8f5e9;
+		color: #2e7d32;
 	}
 	
 	.status-cancelled {
-		background: linear-gradient(135deg, #f8d7da, #f5c6cb);
-		color: #721c24;
+		background: #ffebee;
+		color: #c62828;
 	}
 	
 	.task-info {
 		display: flex;
-		margin-bottom: 16rpx;
+		align-items: center;
+		margin-bottom: 10rpx;
+		gap: 12rpx;
+	}
+	
+	/* 一键请求项中的删除按钮保持右对齐 */
+	.task-info .delete-btn {
+		margin-left: auto;
 	}
 	
 	.info-item {
-		flex: 1;
 		display: flex;
-		/* justify-content: space-between; */
 		align-items: center;
-		padding: 0 16rpx;
-	}
-	
-	.info-item:first-child {
-		padding-left: 0;
-	}
-	
-	.info-item:last-child {
-		padding-right: 0;
-		border-left: 1rpx solid #f2f2f7;
 	}
 	
 	.info-label {
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #8e8e93;
 		font-weight: 500;
 	}
 	
 	.info-value {
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #000000;
 		font-weight: 600;
 	}
 	
+	/* 删除按钮 - 优化样式 */
+	.delete-btn {
+		background-color: #FF3B30;
+		color: #ffffff;
+		padding: 8rpx 24rpx;
+		border-radius: 12rpx;
+		font-size: 24rpx;
+		font-weight: 600;
+		border: none;
+		overflow: visible;
+		width: auto;
+		box-shadow: 0 1rpx 4rpx rgba(255, 59, 48, 0.2);
+		line-height: 1.4;
+		transition: all 0.2s ease;
+		flex-shrink: 0;
+	}
+	
+	.delete-btn:active {
+		transform: scale(0.96);
+		opacity: 0.9;
+	}
+	
+	.delete-btn[disabled] {
+		background-color: #e5e5ea;
+		color: #8e8e93;
+		opacity: 0.6;
+		box-shadow: none;
+	}
+	
 	.task-footer {
-		margin-top: 8rpx;
+		margin-top: 6rpx;
 		display: block;
 	}
 	
 	.create-time {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
 		font-weight: 400;
 		display: block;
 	}
 	
-	/* 头部操作区域 */
-				.header-actions {
-					display: flex;
-					align-items: center;
-					gap: 16rpx;
-					flex-shrink: 0;
-					flex-wrap: wrap;
-				}
+	/* 头部操作区域 - 优化 */
+	.header-actions {
+		display: flex;
+		align-items: flex-start;
+		gap: 12rpx;
+		flex-shrink: 0;
+		width: 100%;
+	}
 	
-	/* 一键拨号按钮 */
+	/* 一键拨号按钮 - 优化 */
 	.dial-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 12rpx 32rpx;
-		border-radius: 16rpx;
-		font-size: 26rpx;
+		padding: 10rpx 28rpx;
+		border-radius: 14rpx;
+		font-size: 24rpx;
 		font-weight: 600;
 		border: none;
 		overflow: visible;
 		width: auto;
-		box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.3);
+		box-shadow: 0 1rpx 4rpx rgba(0, 122, 255, 0.2);
 		line-height: 1.4;
+		transition: all 0.2s ease;
 	}
 	
 	.dial-btn:active {
-		transform: scale(0.95);
+		transform: scale(0.96);
+		opacity: 0.9;
 	}
 	
 	.dial-btn[disabled] {
-		background-color: #d1d5db;
-		color: #9ca3af;
+		background-color: #e5e5ea;
+		color: #8e8e93;
 		opacity: 0.6;
 		box-shadow: none;
 	}
 	
-	/* 批量短信按钮 */
+	/* 批量短信按钮 - 优化 */
 	.sms-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 12rpx 32rpx;
-		border-radius: 16rpx;
-		font-size: 26rpx;
+		padding: 10rpx 28rpx;
+		border-radius: 14rpx;
+		font-size: 24rpx;
 		font-weight: 600;
 		border: none;
 		overflow: visible;
 		width: auto;
-		box-shadow: 0 2rpx 8rpx rgba(90, 200, 250, 0.3);
+		box-shadow: 0 1rpx 4rpx rgba(0, 122, 255, 0.2);
 		line-height: 1.4;
+		transition: all 0.2s ease;
+	}
+	
+	.sms-btn:active {
+		transform: scale(0.96);
+		opacity: 0.9;
 	}
 	
 	.sms-btn[disabled] {
-		background-color: #d1d5db;
-		color: #9ca3af;
+		background-color: #e5e5ea;
+		color: #8e8e93;
 		opacity: 0.6;
 		box-shadow: none;
 	}
 	
-	/* 终止拨号按钮 */
+	/* 终止按钮 - 优化 */
 	.stop-btn {
 		background-color: #FF3B30;
 		color: #ffffff;
-		padding: 12rpx 32rpx;
-		border-radius: 16rpx;
-		font-size: 26rpx;
+		padding: 10rpx 28rpx;
+		border-radius: 14rpx;
+		font-size: 24rpx;
 		font-weight: 600;
 		border: none;
 		overflow: visible;
 		width: auto;
-		box-shadow: 0 2rpx 8rpx rgba(255, 59, 48, 0.3);
+		box-shadow: 0 1rpx 4rpx rgba(255, 59, 48, 0.2);
 		line-height: 1.4;
+		transition: all 0.2s ease;
 	}
 	
 	.stop-btn:active {
-		transform: scale(0.95);
+		transform: scale(0.96);
+		opacity: 0.9;
 	}
 	
-	/* 间隔时间设置 */
+	/* 间隔设置和删除按钮容器 */
+	.interval-delete-wrapper {
+		display: flex;
+		flex-direction: column;
+		gap: 8rpx;
+		align-items: flex-end;
+		margin-left: auto;
+		width: fit-content;
+	}
+	
+	/* 间隔时间设置 - 优化 */
 	.interval-setting {
 		display: flex;
 		align-items: center;
 		gap: 8rpx;
 		background-color: #f2f2f7;
 		padding: 8rpx 16rpx;
-		border-radius: 16rpx;
+		border-radius: 12rpx;
 	}
 	
 	.interval-label {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
 	}
 	
@@ -3708,18 +4104,14 @@ import { userApi } from '@/api/user.js';
 		text-align: center;
 		background-color: transparent;
 		border: none;
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #007AFF;
 		font-weight: 600;
 	}
 	
 	.interval-unit {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
-	}
-	
-	.sms-btn:active {
-		transform: scale(0.95);
 	}
 	
 	/* 自定义弹窗遮罩层 */
@@ -3854,86 +4246,99 @@ import { userApi } from '@/api/user.js';
 		color: #ffffff;
 	}
 	
-	/* 时间间隔显示样式 */
+	/* 时间间隔显示样式 - 优化 */
 	.interval-value {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #007AFF;
 		font-weight: 600;
-		margin: 0 8rpx;
+		margin: 0 6rpx;
 	}
 	
 	.edit-interval-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 4rpx 16rpx;
-		border-radius: 12rpx;
-		font-size: 22rpx;
+		padding: 4rpx 14rpx;
+		border-radius: 10rpx;
+		font-size: 20rpx;
+		transition: all 0.2s ease;
+	}
+	
+	.edit-interval-btn:active {
+		opacity: 0.8;
 	}
 	
 	.edit-interval-btn[disabled] {
-		background-color: #d1d5db;
-		color: #9ca3af;
+		background-color: #e5e5ea;
+		color: #8e8e93;
 		opacity: 0.6;
 	}
 	
-	/* 时间间隔编辑器样式 */
+	/* 时间间隔编辑器样式 - 优化 */
 	.interval-editor-overlay {
 		position: fixed;
 		top: 0;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
+		background-color: rgba(0, 0, 0, 0.45);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 9999;
+		animation: fadeIn 0.2s ease;
+	}
+	
+	@keyframes fadeIn {
+		from { opacity: 0; }
+		to { opacity: 1; }
 	}
 	
 	.interval-editor-content {
-		width: 80%;
+		width: 82%;
 		max-width: 300px;
 		background-color: white;
-		border-radius: 16rpx;
+		border-radius: 18rpx;
 		overflow: hidden;
+		animation: popupShow 0.25s ease-out;
 	}
 	
 	.interval-editor-header {
-		padding: 24rpx;
-		border-bottom: 1rpx solid #f2f2f7;
+		padding: 20rpx 24rpx;
+		border-bottom: 1rpx solid #f8f8f8;
 		text-align: center;
 	}
 	
 	.editor-title {
-		font-size: 32rpx;
+		font-size: 30rpx;
 		font-weight: bold;
 		color: #000000;
 	}
 	
 	.interval-editor-body {
-		padding: 32rpx;
+		padding: 28rpx 24rpx;
 	}
 	
 	.interval-type-selector {
-		margin-bottom: 24rpx;
+		margin-bottom: 20rpx;
 	}
 	
 	.radio-item {
 		display: flex;
 		align-items: center;
-		margin-bottom: 16rpx;
-		font-size: 28rpx;
+		margin-bottom: 14rpx;
+		font-size: 26rpx;
 	}
 	
 	.interval-setting-item {
-		margin-bottom: 24rpx;
+		margin-bottom: 20rpx;
 	}
 	
 	.setting-label {
 		display: block;
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #000000;
-		margin-bottom: 12rpx;
+		margin-bottom: 10rpx;
+		font-weight: 500;
 	}
 	
 	.input-group {
@@ -3947,130 +4352,137 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.number-input {
-		width: 120rpx;
-		height: 64rpx;
-		border: 1rpx solid #d1d5db;
-		border-radius: 8rpx;
+		width: 116rpx;
+		height: 60rpx;
+		border: 1rpx solid #e5e5ea;
+		border-radius: 10rpx;
 		text-align: center;
-		font-size: 28rpx;
+		font-size: 26rpx;
+		background-color: #fafafa;
 	}
 	
 	.time-unit {
-		margin-left: 12rpx;
+		margin-left: 10rpx;
 		color: #8e8e93;
-		font-size: 28rpx;
+		font-size: 26rpx;
 	}
 	
 	.range-separator {
-		margin: 0 16rpx;
+		margin: 0 14rpx;
 		color: #8e8e93;
-		font-size: 28rpx;
+		font-size: 26rpx;
 	}
 	
 	.range-tip {
 		display: block;
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
 		margin-top: 8rpx;
 	}
 	
 	.interval-editor-footer {
 		display: flex;
-		border-top: 1rpx solid #f2f2f7;
+		border-top: 1rpx solid #f8f8f8;
 	}
 	
-	/* 标签选择器样式 */
+	/* 标签选择器样式 - 优化 */
 	.tag-selector-overlay {
 		position: fixed;
 		top: 0;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
+		background-color: rgba(0, 0, 0, 0.45);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 9999;
+		animation: fadeIn 0.2s ease;
 	}
 	
 	.tag-selector-content {
-		width: 85%;
+		width: 86%;
 		max-width: 320px;
 		background-color: white;
-		border-radius: 20rpx;
+		border-radius: 18rpx;
 		overflow: hidden;
-		max-height: 80vh;
+		max-height: 78vh;
 		display: flex;
 		flex-direction: column;
+		animation: popupShow 0.25s ease-out;
 	}
 	
 	.tag-selector-header {
-		padding: 32rpx;
-		border-bottom: 1rpx solid #f2f2f7;
+		padding: 24rpx 28rpx;
+		border-bottom: 1rpx solid #f8f8f8;
 		text-align: center;
 	}
 	
 	.selector-title {
-		font-size: 36rpx;
+		font-size: 32rpx;
 		font-weight: bold;
 		color: #000000;
 	}
 	
 	.tag-selector-body {
-		padding: 24rpx 32rpx;
+		padding: 20rpx 24rpx;
 		overflow-y: auto;
 		flex: 1;
 	}
 	
 	.customer-info {
-		background-color: #f2f2f7;
-		padding: 24rpx;
-		border-radius: 16rpx;
-		margin-bottom: 24rpx;
+		background-color: #f8f8f8;
+		padding: 20rpx;
+		border-radius: 14rpx;
+		margin-bottom: 20rpx;
 	}
 	
 	.customer-name {
 		display: block;
-		font-size: 30rpx;
+		font-size: 28rpx;
 		font-weight: bold;
 		color: #000000;
-		margin-bottom: 8rpx;
+		margin-bottom: 6rpx;
 	}
 	
 	.customer-phone {
 		display: block;
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #8e8e93;
 	}
 	
 	.tag-group {
-		margin-bottom: 32rpx;
+		margin-bottom: 28rpx;
 	}
 	
 	.group-title {
 		display: block;
-		font-size: 28rpx;
+		font-size: 26rpx;
 		font-weight: bold;
 		color: #000000;
-		margin-bottom: 16rpx;
+		margin-bottom: 14rpx;
 	}
 	
 	.tag-list {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 16rpx;
+		gap: 12rpx;
 	}
 	
 	.tag-item {
-		padding: 12rpx 24rpx;
-		background-color: #f2f2f7;
-		border-radius: 16rpx;
+		padding: 10rpx 20rpx;
+		background-color: #f8f8f8;
+		border-radius: 14rpx;
 		border: 2rpx solid transparent;
 		transition: all 0.2s ease;
 	}
 	
+	.tag-item:active {
+		transform: scale(0.96);
+	}
+	
 	.tag-item text {
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #000000;
 	}
 	
@@ -4081,35 +4493,40 @@ import { userApi } from '@/api/user.js';
 	
 	.tag-selected text {
 		color: #ffffff;
-		font-weight: bold;
+		font-weight: 600;
 	}
 	
 	.tag-selector-footer {
 		display: flex;
-		border-top: 1rpx solid #f2f2f7;
+		border-top: 1rpx solid #f8f8f8;
 		padding: 0;
 	}
 	
 	.tag-selector-footer .dialog-btn {
 		flex: 1;
-		padding: 28rpx 0;
+		padding: 26rpx 0;
 		text-align: center;
-		font-size: 30rpx;
+		font-size: 28rpx;
 		font-weight: 600;
 		border-radius: 0;
+		transition: all 0.2s ease;
+	}
+	
+	.tag-selector-footer .dialog-btn:active {
+		opacity: 0.7;
 	}
 	
 	.tag-selector-footer .cancel-btn {
-		border-right: 1rpx solid #f2f2f7;
+		border-right: 1rpx solid #f8f8f8;
 	}
 	
-	/* 分页控件样式 */
+	/* 分页控件样式 - 优化 */
 	.pagination {
-		padding: 32rpx;
+		padding: 24rpx;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		border-top: 1rpx solid #f2f2f7;
+		border-top: 1rpx solid #f8f8f8;
 	}
 	
 	.pagination-info {
@@ -4117,7 +4534,7 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.page-info-text {
-		font-size: 26rpx;
+		font-size: 24rpx;
 		color: #8e8e93;
 		font-weight: 500;
 	}
@@ -4125,24 +4542,24 @@ import { userApi } from '@/api/user.js';
 	.pagination-buttons {
 		display: flex;
 		align-items: center;
-		gap: 16rpx;
+		gap: 12rpx;
 	}
 	
 	.page-btn {
 		background-color: #007AFF;
 		color: #ffffff;
-		padding: 12rpx 24rpx;
+		padding: 10rpx 22rpx;
 		border-radius: 12rpx;
-		font-size: 26rpx;
+		font-size: 24rpx;
 		font-weight: 600;
 		border: none;
-		min-width: 120rpx;
-		box-shadow: 0 2rpx 8rpx rgba(0, 122, 255, 0.3);
+		min-width: 110rpx;
+		box-shadow: 0 1rpx 4rpx rgba(0, 122, 255, 0.2);
 		transition: all 0.2s ease;
 	}
 	
 	.page-btn:active {
-		transform: scale(0.95);
+		transform: scale(0.96);
 		opacity: 0.9;
 	}
 	
@@ -4150,57 +4567,58 @@ import { userApi } from '@/api/user.js';
 		background-color: #e5e5ea;
 		color: #8e8e93;
 		box-shadow: none;
-		opacity: 0.6;
+		opacity: 0.5;
 	}
 	
 	.page-number {
-		font-size: 28rpx;
+		font-size: 26rpx;
 		color: #000000;
 		font-weight: 600;
-		min-width: 60rpx;
+		min-width: 56rpx;
 		text-align: center;
 	}
 	
-	/* SIM卡选择器样式 */
+	/* SIM卡选择器样式 - 优化 */
 	.sim-selector-overlay {
 		position: fixed;
 		top: 0;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		background-color: rgba(0, 0, 0, 0.5);
+		background-color: rgba(0, 0, 0, 0.45);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 10000;
+		animation: fadeIn 0.2s ease;
 	}
 	
 	.sim-selector-content {
-		width: 85%;
+		width: 86%;
 		max-width: 320px;
 		background-color: white;
-		border-radius: 20rpx;
+		border-radius: 18rpx;
 		overflow: hidden;
-		animation: popupShow 0.3s ease-out;
+		animation: popupShow 0.25s ease-out;
 	}
 	
 	.sim-selector-header {
-		padding: 32rpx;
-		border-bottom: 1rpx solid #f2f2f7;
+		padding: 24rpx 28rpx;
+		border-bottom: 1rpx solid #f8f8f8;
 		text-align: center;
 	}
 	
 	.sim-selector-body {
-		padding: 24rpx;
+		padding: 20rpx;
 	}
 	
 	.sim-card-item {
 		display: flex;
 		align-items: center;
-		padding: 24rpx;
-		background-color: #f2f2f7;
-		border-radius: 16rpx;
-		margin-bottom: 16rpx;
+		padding: 20rpx;
+		background-color: #f8f8f8;
+		border-radius: 14rpx;
+		margin-bottom: 12rpx;
 		transition: all 0.2s ease;
 		position: relative;
 	}
@@ -4210,7 +4628,7 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.sim-card-item:active {
-		transform: scale(0.98);
+		transform: scale(0.97);
 		background-color: #e5e5ea;
 	}
 	
@@ -4219,8 +4637,8 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.sim-card-icon {
-		font-size: 48rpx;
-		margin-right: 16rpx;
+		font-size: 44rpx;
+		margin-right: 14rpx;
 	}
 	
 	.sim-card-info {
@@ -4231,7 +4649,7 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.sim-card-name {
-		font-size: 30rpx;
+		font-size: 28rpx;
 		font-weight: bold;
 		color: #000000;
 	}
@@ -4241,50 +4659,55 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.sim-carrier {
-		font-size: 24rpx;
+		font-size: 22rpx;
 		color: #8e8e93;
 	}
 	
 	.sim-card-selected .sim-carrier {
 		color: #ffffff;
-		opacity: 0.8;
+		opacity: 0.85;
 	}
 	
 	.sim-number {
-		font-size: 22rpx;
+		font-size: 20rpx;
 		color: #8e8e93;
-		margin-top: 4rpx;
+		margin-top: 2rpx;
 	}
 	
 	.sim-card-selected .sim-number {
 		color: #ffffff;
-		opacity: 0.7;
+		opacity: 0.75;
 	}
 	
 	.sim-card-check {
-		font-size: 40rpx;
+		font-size: 36rpx;
 		color: #ffffff;
 		font-weight: bold;
-		margin-left: 16rpx;
+		margin-left: 12rpx;
 	}
 	
 	.sim-selector-footer {
 		display: flex;
-		border-top: 1rpx solid #f2f2f7;
+		border-top: 1rpx solid #f8f8f8;
 		padding: 0;
 	}
 	
 	.sim-selector-footer .dialog-btn {
 		flex: 1;
-		padding: 28rpx 0;
+		padding: 26rpx 0;
 		text-align: center;
-		font-size: 30rpx;
+		font-size: 28rpx;
 		font-weight: 600;
 		border-radius: 0;
+		transition: all 0.2s ease;
+	}
+	
+	.sim-selector-footer .dialog-btn:active {
+		opacity: 0.7;
 	}
 	
 	.sim-selector-footer .cancel-btn {
-		background-color: #f2f2f7;
+		background-color: #f8f8f8;
 		color: #000000;
 	}
 </style>

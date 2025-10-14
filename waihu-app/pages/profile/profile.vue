@@ -77,9 +77,9 @@
 							<view class="menu-arrow">→</view>
 						</view>
 						<!-- #ifdef APP-PLUS -->
-						<view class="menu-item" @click="handleCheckUpdate">
-							<view class="menu-icon">🔄</view>
-							<text class="menu-text">检查更新</text>
+						<view class="menu-item" :class="{ 'updating': isUpdating }" @click="handleCheckUpdate">
+							<view class="menu-icon" :class="{ 'rotating': isUpdating }">🔄</view>
+							<text class="menu-text">{{ isUpdating ? '更新中...' : '检查更新' }}</text>
 							<text class="version-text">v{{ appVersion }}</text>
 						</view>
 						<!-- #endif -->
@@ -122,7 +122,10 @@
 				},
 				
 				// 应用版本号
-				appVersion: '1.0.0'
+				appVersion: '1.0.0',
+				
+				// 更新状态
+				isUpdating: false
 			}
 		},
 		onLoad() {
@@ -293,10 +296,44 @@
 		},
 		
 		// 检查更新
-		handleCheckUpdate() {
+		async handleCheckUpdate() {
+			// 防止重复点击
+			if (this.isUpdating) {
+				uni.showToast({
+					title: '正在更新中，请稍候...',
+					icon: 'none'
+				});
+				return;
+			}
+			
 			console.log('检查更新开始');
+			
 			// #ifdef APP-PLUS
-			doUpdate(false); // false 表示非静默，显示"已是最新版本"提示
+			try {
+				// 设置更新状态
+				this.isUpdating = true;
+				
+				// 显示检查中提示
+				uni.showLoading({
+					title: '检查更新中...',
+					mask: true
+				});
+				
+				// 调用更新函数
+				await doUpdate(false); // false 表示非静默，显示"已是最新版本"提示
+				
+			} catch (error) {
+				console.error('更新失败:', error);
+				uni.showToast({
+					title: '更新失败',
+					icon: 'none'
+				});
+			} finally {
+				// 恢复状态
+				this.isUpdating = false;
+				// 确保关闭加载提示
+				uni.hideLoading();
+			}
 			// #endif
 			
 			// #ifndef APP-PLUS
@@ -600,5 +637,25 @@
 		color: #999;
 		margin-left: auto;
 		margin-right: 8rpx;
+	}
+	
+	/* 更新状态样式 */
+	.menu-item.updating {
+		opacity: 0.7;
+		pointer-events: none;
+	}
+	
+	/* 旋转动画 */
+	.menu-icon.rotating {
+		animation: rotate 1.5s linear infinite;
+	}
+	
+	@keyframes rotate {
+		from {
+			transform: rotate(0deg);
+		}
+		to {
+			transform: rotate(360deg);
+		}
 	}
 </style>

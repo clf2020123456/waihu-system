@@ -13,6 +13,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="userId"    column="user_id"    />
         <result property="executeTime"    column="execute_time"    />
         <result property="errorMsg"    column="error_msg"    />
+        <result property="customerId"    column="customer_id"    />
+        <result property="customerName"    column="customer_name"    />
         <result property="createBy"    column="create_by"    />
         <result property="createTime"    column="create_time"    />
         <result property="updateBy"    column="update_by"    />
@@ -25,14 +27,31 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <select id="selectInstantRequestList" parameterType="InstantRequest" resultMap="InstantRequestResult">
-        <include refid="selectInstantRequestVo"/>
+        select 
+            ir.id, 
+            ir.phone, 
+            ir.request_type, 
+            ir.sms_content, 
+            ir.status, 
+            ir.user_id, 
+            ir.execute_time, 
+            ir.error_msg, 
+            ir.create_by, 
+            ir.create_time, 
+            ir.update_by, 
+            ir.update_time, 
+            ir.remark,
+            c.id as customer_id,
+            c.customer_name as customer_name
+        from instant_request ir
+        left join customer c on ir.phone = c.phone and ir.user_id = c.user_id
         <where>  
-            <if test="phone != null  and phone != ''"> and phone = #{phone}</if>
-            <if test="requestType != null  and requestType != ''"> and request_type = #{requestType}</if>
-            <if test="status != null  and status != ''"> and status = #{status}</if>
-            <if test="userId != null "> and user_id = #{userId}</if>
+            <if test="phone != null  and phone != ''"> and ir.phone = #{phone}</if>
+            <if test="requestType != null  and requestType != ''"> and ir.request_type = #{requestType}</if>
+            <if test="status != null  and status != ''"> and ir.status = #{status}</if>
+            <if test="userId != null "> and ir.user_id = #{userId}</if>
         </where>
-        order by create_time desc
+        order by ir.create_time desc
     </select>
     
     <select id="selectInstantRequestById" parameterType="Long" resultMap="InstantRequestResult">
@@ -41,9 +60,28 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <select id="selectPendingRequestsByUserId" parameterType="Long" resultMap="InstantRequestResult">
-        <include refid="selectInstantRequestVo"/>
-        where user_id = #{userId} and status = '0'
-        order by create_time asc
+        select 
+            ir.id, 
+            ir.phone, 
+            ir.request_type, 
+            ir.sms_content, 
+            ir.status, 
+            ir.user_id, 
+            ir.execute_time, 
+            ir.error_msg, 
+            ir.create_by, 
+            ir.create_time, 
+            ir.update_by, 
+            ir.update_time, 
+            ir.remark,
+            c.id as customer_id,
+            c.customer_name as customer_name
+        from instant_request ir
+        left join customer c on ir.phone = c.phone and ir.user_id = c.user_id
+        where ir.user_id = #{userId} 
+        and ir.status = '0'
+        and ir.create_time >= DATE_SUB(NOW(), INTERVAL 10 SECOND)
+        order by ir.create_time asc
     </select>
         
     <insert id="insertInstantRequest" parameterType="InstantRequest" useGeneratedKeys="true" keyProperty="id">

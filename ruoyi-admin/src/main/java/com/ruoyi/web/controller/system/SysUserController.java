@@ -290,7 +290,7 @@ public class SysUserController extends BaseController
                 // 新增子管理员或公司管理员：subAdminUserId和companyUserId都为null
                 user.setSubAdminUserId(null);
                 user.setCompanyUserId(null);
-                user.setParentUserId(null);
+                // 不再强制清空parentUserId，允许公司管理员选择子管理员作为上级
             }
             else if (isNewUserMinister)
             {
@@ -300,7 +300,7 @@ public class SysUserController extends BaseController
                     return error("新增用户'" + user.getUserName() + "'失败，部长角色必须选择所属公司管理员");
                 }
                 user.setSubAdminUserId(null);
-                user.setParentUserId(null);
+                // 不再强制清空parentUserId，允许部长选择上级
 
                 // 检查公司管理员的人数限制
                 SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
@@ -521,9 +521,9 @@ public class SysUserController extends BaseController
         // 根据角色设置公司和上级关系
         if (isCompanyManager)
         {
-            // 公司管理员的companyUserId和parentUserId设为null
+            // 公司管理员：清空companyUserId，但保留parentUserId（可以选择子管理员作为上级）
             user.setCompanyUserId(null);
-            user.setParentUserId(null);
+            // 不再强制清空parentUserId，允许公司管理员选择子管理员作为上级
         }
         else if (isMinister)
         {
@@ -539,7 +539,7 @@ public class SysUserController extends BaseController
                 return error("修改用户'" + user.getUserName() + "'失败，所属公司用户不存在");
             }
 
-            user.setParentUserId(null); // 部长没有上级
+            // 不再强制清空parentUserId，允许部长选择上级（公司管理员或其他部长）
         }
         else if (isSalesman)
         {

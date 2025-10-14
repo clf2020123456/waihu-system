@@ -7,6 +7,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="SmsRecord" id="SmsRecordResult">
         <result property="id"    column="id"    />
         <result property="userId"    column="user_id"    />
+        <result property="userName"    column="user_name"    />
         <result property="relationId"    column="relation_id"    />
         <result property="taskId"    column="task_id"    />
         <result property="batchNo"    column="batch_no"    />
@@ -23,41 +24,43 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSmsRecordVo">
-        select id, user_id, relation_id, task_id, batch_no, customer_name, phone, consumption_amount, sms_content, reply_content, remark, create_by, create_time, update_by, update_time from sms_record
+        select s.id, s.user_id, u.nick_name as user_name, s.relation_id, s.task_id, s.batch_no, s.customer_name, s.phone, s.consumption_amount, s.sms_content, s.reply_content, s.remark, s.create_by, s.create_time, s.update_by, s.update_time 
+        from sms_record s
+        left join sys_user u on s.user_id = u.user_id
     </sql>
 
     <select id="selectSmsRecordList" parameterType="SmsRecord" resultMap="SmsRecordResult">
         <include refid="selectSmsRecordVo"/>
         <where>  
-            <if test="userId != null "> and user_id = #{userId}</if>
-            <if test="relationId != null "> and relation_id = #{relationId}</if>
-            <if test="taskId != null "> and task_id = #{taskId}</if>
-            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
-            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
-            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
-            <if test="consumptionAmount != null "> and consumption_amount = #{consumptionAmount}</if>
-            <if test="smsContent != null  and smsContent != ''"> and sms_content like concat('%', #{smsContent}, '%')</if>
-            <if test="replyContent != null  and replyContent != ''"> and reply_content like concat('%', #{replyContent}, '%')</if>
+            <if test="userId != null "> and s.user_id = #{userId}</if>
+            <if test="relationId != null "> and s.relation_id = #{relationId}</if>
+            <if test="taskId != null "> and s.task_id = #{taskId}</if>
+            <if test="batchNo != null  and batchNo != ''"> and s.batch_no = #{batchNo}</if>
+            <if test="customerName != null  and customerName != ''"> and s.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="phone != null  and phone != ''"> and s.phone like concat('%', #{phone}, '%')</if>
+            <if test="consumptionAmount != null "> and s.consumption_amount = #{consumptionAmount}</if>
+            <if test="smsContent != null  and smsContent != ''"> and s.sms_content like concat('%', #{smsContent}, '%')</if>
+            <if test="replyContent != null  and replyContent != ''"> and s.reply_content like concat('%', #{replyContent}, '%')</if>
             
             <!-- 数据权限过滤：直接按用户ID -->
             <if test="params.dataPermissionUserId != null">
-                and user_id = #{params.dataPermissionUserId}
+                and s.user_id = #{params.dataPermissionUserId}
             </if>
             
             <!-- 数据权限过滤：按用户ID列表（部长和下属） -->
             <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">
-                and user_id in
+                and s.user_id in
                 <foreach collection="params.dataPermissionUserIds" item="uid" open="(" separator="," close=")">
                     #{uid}
                 </foreach>
             </if>
         </where>
-        order by create_time desc
+        order by s.create_time desc
     </select>
     
     <select id="selectSmsRecordById" parameterType="Long" resultMap="SmsRecordResult">
         <include refid="selectSmsRecordVo"/>
-        where id = #{id}
+        where s.id = #{id}
     </select>
 
     <insert id="insertSmsRecord" parameterType="SmsRecord" useGeneratedKeys="true" keyProperty="id">

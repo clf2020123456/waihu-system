@@ -49,6 +49,13 @@ public class InstantRequest extends BaseEntity
     @Excel(name = "错误信息")
     private String errorMsg;
 
+    /** 客户ID（关联customer表） */
+    private Long customerId;
+
+    /** 客户名称（关联customer表） */
+    @Excel(name = "客户名称")
+    private String customerName;
+
     public void setId(Long id)
     {
         this.id = id;
@@ -129,6 +136,26 @@ public class InstantRequest extends BaseEntity
         return errorMsg;
     }
 
+    public void setCustomerId(Long customerId)
+    {
+        this.customerId = customerId;
+    }
+
+    public Long getCustomerId()
+    {
+        return customerId;
+    }
+
+    public void setCustomerName(String customerName)
+    {
+        this.customerName = customerName;
+    }
+
+    public String getCustomerName()
+    {
+        return customerName;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -140,6 +167,8 @@ public class InstantRequest extends BaseEntity
             .append("userId", getUserId())
             .append("executeTime", getExecuteTime())
             .append("errorMsg", getErrorMsg())
+            .append("customerId", getCustomerId())
+            .append("customerName", getCustomerName())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())
             .append("updateBy", getUpdateBy())

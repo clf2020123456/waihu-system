@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.ruoyi.common.annotation.Log;
 import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
+import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.enums.BusinessType;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.CallRecord;
@@ -26,6 +27,7 @@ import com.ruoyi.system.domain.vo.CallStatisticsVO;
 import com.ruoyi.system.domain.vo.ActiveCallVO;
 import com.ruoyi.system.service.ICallRecordService;
 import com.ruoyi.system.service.IActiveCallService;
+import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.common.core.page.TableDataInfo;
 
@@ -44,6 +46,9 @@ public class CallRecordController extends BaseController
 
     @Autowired
     private IActiveCallService activeCallService;
+
+    @Autowired
+    private SysUserMapper userMapper;
 
     /**
      * 查询当前登录用户的通话记录列表（移动端专用）
@@ -65,17 +70,46 @@ public class CallRecordController extends BaseController
      */
     @PreAuthorize("@ss.hasPermi('system:callRecord:list')")
     @GetMapping("/list")
-    public TableDataInfo list(CallRecord callRecord)
+    public TableDataInfo list(CallRecord callRecord,
+                               @RequestParam(required = false) Long companyUserId,
+                               @RequestParam(required = false) Long ministerUserId,
+                               @RequestParam(required = false) Long salesmanUserId,
+                               @RequestParam(required = false) Integer hasRecording)
     {
         // 数据权限控制：根据当前登录用户的角色过滤通话记录数据
         Long currentUserId = SecurityUtils.getUserId();
         boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
 
-        if (!isAdmin) {
-            // 非超级管理员需要根据角色过滤数据
+        // 如果有筛选参数，优先使用筛选参数
+        if (salesmanUserId != null) {
+            // 如果选择了具体的业务员，只查询该业务员的数据
+            callRecord.getParams().put("dataPermissionUserId", salesmanUserId);
+        } else if (ministerUserId != null) {
+            // 如果选择了部长，查询该部长和其下属业务员的数据
+            Map<String, Object> params = new HashMap<>();
+            params = callRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
+            callRecord.getParams().put("dataPermissionUserIds", params.get("dataPermissionUserIds"));
+        } else if (companyUserId != null) {
+            // 如果选择了公司管理员，查询该公司下所有用户的数据
+            SysUser queryUser = new SysUser();
+            queryUser.setCompanyUserId(companyUserId);
+            List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
+            
+            List<Long> userIds = new ArrayList<>();
+            userIds.add(companyUserId); // 加入公司管理员自己
+            for (SysUser user : companyUsers) {
+                userIds.add(user.getUserId());
+            }
+            callRecord.getParams().put("dataPermissionUserIds", userIds);
+        } else if (!isAdmin) {
+            // 没有筛选参数且非超级管理员时，应用默认数据权限
             callRecord = callRecordService.applyDataPermission(callRecord, currentUserId);
         }
-        // 超级管理员可以看到所有通话记录，不需要额外设置
+
+        // 处理录音状态筛选
+        if (hasRecording != null) {
+            callRecord.getParams().put("hasRecording", hasRecording);
+        }
 
         startPage();
         List<CallRecord> list = callRecordService.selectCallRecordList(callRecord);

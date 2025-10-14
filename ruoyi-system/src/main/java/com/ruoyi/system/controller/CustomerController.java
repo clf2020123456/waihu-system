@@ -164,6 +164,7 @@ public class CustomerController extends BaseController
                         Customer searchCondition = new Customer();
                         searchCondition.setCustomerName(customerName);
                         searchCondition.setBatchNo(batchNo);
+                        searchCondition.setUserId(currentUserId);
                         List<Customer> existingCustomers = customerService.selectCustomerList(searchCondition);
 
                         // 检查是否存在相同姓名和批次号的客户

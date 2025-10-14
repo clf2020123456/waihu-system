@@ -7,6 +7,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <resultMap type="CallRecord" id="CallRecordResult">
         <result property="id"    column="id"    />
         <result property="userId"    column="user_id"    />
+        <result property="userName"    column="user_name"    />
         <result property="relationId"    column="relation_id"    />
         <result property="taskId"    column="task_id"    />
         <result property="batchNo"    column="batch_no"    />
@@ -24,42 +25,56 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectCallRecordVo">
-        select id, user_id, relation_id, task_id, batch_no, customer_name, tags, phone, consumption_amount, call_duration, call_recording_url, remark, create_by, create_time, update_by, update_time from call_record
+        select c.id, c.user_id, u.nick_name as user_name, c.relation_id, c.task_id, c.batch_no, c.customer_name, c.tags, c.phone, c.consumption_amount, c.call_duration, c.call_recording_url, c.remark, c.create_by, c.create_time, c.update_by, c.update_time 
+        from call_record c
+        left join sys_user u on c.user_id = u.user_id
     </sql>
 
     <select id="selectCallRecordList" parameterType="CallRecord" resultMap="CallRecordResult">
         <include refid="selectCallRecordVo"/>
         <where>  
-            <if test="userId != null "> and user_id = #{userId}</if>
-            <if test="relationId != null "> and relation_id = #{relationId}</if>
-            <if test="taskId != null "> and task_id = #{taskId}</if>
-            <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
-            <if test="customerName != null  and customerName != ''"> and customer_name like concat('%', #{customerName}, '%')</if>
-            <if test="tags != null  and tags != ''"> and tags = #{tags}</if>
-            <if test="phone != null  and phone != ''"> and phone like concat('%', #{phone}, '%')</if>
-            <if test="consumptionAmount != null "> and consumption_amount = #{consumptionAmount}</if>
-            <if test="callDuration != null "> and call_duration = #{callDuration}</if>
-            <if test="callRecordingUrl != null  and callRecordingUrl != ''"> and call_recording_url = #{callRecordingUrl}</if>
+            <if test="userId != null "> and c.user_id = #{userId}</if>
+            <if test="relationId != null "> and c.relation_id = #{relationId}</if>
+            <if test="taskId != null "> and c.task_id = #{taskId}</if>
+            <if test="batchNo != null  and batchNo != ''"> and c.batch_no = #{batchNo}</if>
+            <if test="customerName != null  and customerName != ''"> and c.customer_name like concat('%', #{customerName}, '%')</if>
+            <if test="tags != null  and tags != ''"> and c.tags = #{tags}</if>
+            <if test="phone != null  and phone != ''"> and c.phone like concat('%', #{phone}, '%')</if>
+            <if test="consumptionAmount != null "> and c.consumption_amount = #{consumptionAmount}</if>
+            <if test="callDuration != null "> and c.call_duration = #{callDuration}</if>
+            <if test="callRecordingUrl != null  and callRecordingUrl != ''"> and c.call_recording_url = #{callRecordingUrl}</if>
+            
+            <!-- 录音状态筛选 -->
+            <if test="params.hasRecording != null">
+                <choose>
+                    <when test="params.hasRecording == 1">
+                        and c.call_recording_url is not null and c.call_recording_url != ''
+                    </when>
+                    <when test="params.hasRecording == 0">
+                        and (c.call_recording_url is null or c.call_recording_url = '')
+                    </when>
+                </choose>
+            </if>
             
             <!-- 数据权限过滤：直接按用户ID -->
             <if test="params.dataPermissionUserId != null">
-                and user_id = #{params.dataPermissionUserId}
+                and c.user_id = #{params.dataPermissionUserId}
             </if>
             
             <!-- 数据权限过滤：按用户ID列表（部长和下属） -->
             <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">
-                and user_id in
+                and c.user_id in
                 <foreach collection="params.dataPermissionUserIds" item="uid" open="(" separator="," close=")">
                     #{uid}
                 </foreach>
             </if>
         </where>
-        order by create_time desc
+        order by c.create_time desc
     </select>
     
     <select id="selectCallRecordById" parameterType="Long" resultMap="CallRecordResult">
         <include refid="selectCallRecordVo"/>
-        where id = #{id}
+        where c.id = #{id}
     </select>
 
     <insert id="insertCallRecord" parameterType="CallRecord" useGeneratedKeys="true" keyProperty="id">

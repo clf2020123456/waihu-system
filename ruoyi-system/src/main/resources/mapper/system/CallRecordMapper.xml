@@ -208,4 +208,63 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
         </where>
     </select>
+
+    <!-- 用户通话统计结果映射 -->
+    <resultMap type="com.ruoyi.system.domain.vo.UserCallStatisticsVO" id="UserCallStatisticsResult">
+        <result property="userId"    column="user_id"    />
+        <result property="userName"    column="user_name"    />
+        <result property="nickName"    column="nick_name"    />
+        <result property="totalCallDuration"    column="total_call_duration"    />
+        <result property="uniquePhoneCount"    column="unique_phone_count"    />
+        <result property="answeredCount"    column="answered_count"    />
+        <result property="rejectedCount"    column="rejected_count"    />
+        <result property="emptyNumberCount"    column="empty_number_count"    />
+        <result property="notDialedCount"    column="not_dialed_count"    />
+        <result property="dialedCount"    column="dialed_count"    />
+        <result property="unansweredCount"    column="unanswered_count"    />
+        <result property="suspendedCount"    column="suspended_count"    />
+        <result property="totalRecords"    column="total_records"    />
+        <result property="totalConsumption"    column="total_consumption"    />
+        <result property="avgCallDuration"    column="avg_call_duration"    />
+    </resultMap>
+
+    <!-- 查询用户通话统计列表 -->
+    <select id="selectUserCallStatisticsList" parameterType="map" resultMap="UserCallStatisticsResult">
+        SELECT
+            c.user_id,
+            u.user_name,
+            u.nick_name,
+            IFNULL(SUM(c.call_duration), 0) as total_call_duration,
+            COUNT(DISTINCT c.phone) as unique_phone_count,
+            SUM(CASE WHEN c.tags LIKE '%已接听%' OR c.tags LIKE '%已接通%' OR c.tags LIKE '%接通%' THEN 1 ELSE 0 END) as answered_count,
+            SUM(CASE WHEN c.tags LIKE '%拒接%' OR c.tags LIKE '%挂断%' THEN 1 ELSE 0 END) as rejected_count,
+            SUM(CASE WHEN c.tags LIKE '%空号%' THEN 1 ELSE 0 END) as empty_number_count,
+            SUM(CASE WHEN c.tags LIKE '%未拨号%' THEN 1 ELSE 0 END) as not_dialed_count,
+            SUM(CASE WHEN c.tags LIKE '%已拨号%' THEN 1 ELSE 0 END) as dialed_count,
+            SUM(CASE WHEN c.tags LIKE '%未接听%' THEN 1 ELSE 0 END) as unanswered_count,
+            SUM(CASE WHEN c.tags LIKE '%停机%' THEN 1 ELSE 0 END) as suspended_count,
+            COUNT(*) as total_records,
+            IFNULL(SUM(c.consumption_amount), 0) as total_consumption,
+            IFNULL(AVG(c.call_duration), 0) as avg_call_duration
+        FROM call_record c
+        LEFT JOIN sys_user u ON c.user_id = u.user_id
+        <where>
+            <if test="startTime != null and startTime != ''">
+                AND c.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND c.create_time &lt;= #{endTime}
+            </if>
+            
+            <!-- 数据权限过滤：按用户ID列表 -->
+            <if test="dataPermissionUserIds != null and dataPermissionUserIds.size() > 0">
+                AND c.user_id in
+                <foreach collection="dataPermissionUserIds" item="uid" open="(" separator="," close=")">
+                    #{uid}
+                </foreach>
+            </if>
+        </where>
+        GROUP BY c.user_id, u.user_name, u.nick_name
+        ORDER BY total_call_duration DESC
+    </select>
 </mapper>

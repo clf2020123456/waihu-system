@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import com.ruoyi.system.domain.CallRecord;
 import com.ruoyi.system.domain.vo.CallStatisticsVO;
+import com.ruoyi.system.domain.vo.UserCallStatisticsVO;
 
 /**
  * 通话记录Service接口
@@ -98,4 +99,12 @@ public interface ICallRecordService
      * @return 包含用户ID列表的参数Map
      */
     public Map<String, Object> getMinisterAndSubordinatesIds(Map<String, Object> params, Long ministerUserId);
+
+    /**
+     * 查询用户通话统计列表
+     * 
+     * @param params 查询参数
+     * @return 用户统计数据列表
+     */
+    public List<UserCallStatisticsVO> selectUserCallStatisticsList(Map<String, Object> params);
 }

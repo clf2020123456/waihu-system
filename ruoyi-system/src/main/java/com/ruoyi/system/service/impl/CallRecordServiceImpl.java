@@ -14,6 +14,7 @@ import com.ruoyi.system.mapper.CallRecordMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
 import com.ruoyi.system.domain.CallRecord;
 import com.ruoyi.system.domain.vo.CallStatisticsVO;
+import com.ruoyi.system.domain.vo.UserCallStatisticsVO;
 import com.ruoyi.system.service.ICallRecordService;
 
 /**
@@ -299,5 +300,17 @@ public class CallRecordServiceImpl implements ICallRecordService
 
         params.put("dataPermissionUserIds", userIds);
         return params;
+    }
+
+    /**
+     * 查询用户通话统计列表
+     *
+     * @param params 查询参数
+     * @return 用户统计数据列表
+     */
+    @Override
+    public List<UserCallStatisticsVO> selectUserCallStatisticsList(Map<String, Object> params)
+    {
+        return callRecordMapper.selectUserCallStatisticsList(params);
     }
 }

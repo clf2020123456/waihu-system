@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import com.ruoyi.system.domain.CallRecord;
 import com.ruoyi.system.domain.vo.CallStatisticsVO;
+import com.ruoyi.system.domain.vo.UserCallStatisticsVO;
 
 /**
  * 通话记录Mapper接口
@@ -68,4 +69,12 @@ public interface CallRecordMapper
      * @return 统计数据
      */
     public CallStatisticsVO selectCallStatistics(Map<String, Object> params);
+
+    /**
+     * 查询用户通话统计列表
+     * 
+     * @param params 查询参数（companyUserId, ministerUserId, startTime, endTime等）
+     * @return 用户统计数据列表
+     */
+    public List<UserCallStatisticsVO> selectUserCallStatisticsList(Map<String, Object> params);
 }

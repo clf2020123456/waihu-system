@@ -69,6 +69,16 @@ public interface ICustomerService
     public Customer applyDataPermission(Customer customer, Long currentUserId);
 
     /**
+     * 根据当前用户应用数据权限（支持前端指定userId筛选）
+     * 
+     * @param customer 客户查询对象
+     * @param currentUserId 当前用户ID
+     * @param filterUserId 前端传递的userId筛选条件
+     * @return 应用权限后的客户查询对象
+     */
+    public Customer applyDataPermission(Customer customer, Long currentUserId, Long filterUserId);
+
+    /**
      * 获取当前用户所属的集团用户ID（公司管理员ID）
      * 
      * @param currentUserId 当前用户ID

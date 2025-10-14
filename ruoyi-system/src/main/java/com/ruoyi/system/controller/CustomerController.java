@@ -81,13 +81,24 @@ public class CustomerController extends BaseController
             customer.setTags(tags);
         }
 
+        // 设置userId筛选条件（如果前端传了）
+        if (userId != null) {
+            customer.setUserId(userId);
+        }
+
+        // 设置排序参数
+        if (StringUtils.isNotEmpty(orderByColumn) && StringUtils.isNotEmpty(isAsc)) {
+            String orderBy = com.ruoyi.common.utils.StringUtils.toUnderScoreCase(orderByColumn) + " " + isAsc;
+            customer.getParams().put("orderBy", orderBy);
+        }
+
         // 数据权限控制：根据当前登录用户的角色过滤客户数据
         Long currentUserId = SecurityUtils.getUserId();
         boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
 
         if (!isAdmin) {
             // 非超级管理员需要根据角色过滤数据
-            customer = customerService.applyDataPermission(customer, currentUserId);
+            customer = customerService.applyDataPermission(customer, currentUserId, userId);
         }
         // 超级管理员可以看到所有客户，不需要额外设置
 

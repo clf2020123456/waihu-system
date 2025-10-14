@@ -36,61 +36,61 @@
 		</view>
 		
 		<view class="task-list">
-			<view class="list-header">
-				<!-- 第一行：一键拨号打标签开关 -->
-				<view class="header-row header-row-top">
-					<view class="instant-tag-switch-wrapper" @click="toggleInstantCallTagging">
-						<text class="instant-tag-label">一键拨号打标签</text>
-						<view class="tag-switch" :class="{ 'tag-switch-on': enableInstantCallTagging }">
-							<view class="tag-switch-handle"></view>
-						</view>
+		<view class="list-header">
+			<!-- 第一行：一键拨号打标签开关 + SIM卡设置 + 刷新按钮 -->
+			<view class="header-row header-row-top">
+				<view class="instant-tag-switch-wrapper" @click="toggleInstantCallTagging">
+					<text class="instant-tag-label">一键拨号打标签</text>
+					<view class="tag-switch" :class="{ 'tag-switch-on': enableInstantCallTagging }">
+						<view class="tag-switch-handle"></view>
 					</view>
 				</view>
-				
-				<!-- 第二行：筛选项 + 操作按钮 -->
-				<view class="header-row header-row-bottom">
-					<view class="list-title-wrapper">
-						<!-- <text class="list-title">任务列表</text> -->
-						<view class="task-type-filter">
-							<view 
-								class="filter-tab" 
-								:class="{ 'filter-tab-active': taskTypeFilter === 'all' }" 
-								@click="filterTaskType('all')"
-							>
-								<text>全部</text>
-							</view>
-							<view 
-								class="filter-tab" 
-								:class="{ 'filter-tab-active': taskTypeFilter === 'batch' }" 
-								@click="filterTaskType('batch')"
-							>
-								<text>批量任务</text>
-							</view>
-							<view 
-								class="filter-tab" 
-								:class="{ 'filter-tab-active': taskTypeFilter === 'single' }" 
-								@click="filterTaskType('single')"
-							>
-								<text>一键任务</text>
-							</view>
-						</view>
+				<view class="header-right-actions">
+					<!-- SIM卡设置按钮 -->
+					<view class="sim-setting-btn" @click="openSimSettings('call')">
+						<text class="sim-setting-icon">📞</text>
+						<text class="sim-setting-text">{{ callSimSlot === -1 ? '通话卡' : `卡${callSimSlot + 1}` }}</text>
 					</view>
-					<view class="header-right-actions">
-						<!-- SIM卡设置按钮（仅在多卡时显示） -->
-						<view class="sim-setting-btn" @click="openSimSettings('call')">
-							<text class="sim-setting-icon">📞</text>
-							<text class="sim-setting-text">{{ callSimSlot === -1 ? '通话卡' : `卡${callSimSlot + 1}` }}</text>
+					<view class="sim-setting-btn" @click="openSimSettings('sms')">
+						<text class="sim-setting-icon">💬</text>
+						<text class="sim-setting-text">{{ smsSimSlot === -1 ? '短信卡' : `卡${smsSimSlot + 1}` }}</text>
+					</view>
+					<view class="refresh-btn" @click="loadTaskList">
+						<text class="refresh-icon">🔄</text>
+					</view>
+				</view>
+			</view>
+			
+			<!-- 第二行：筛选项 -->
+			<view class="header-row header-row-bottom">
+				<view class="list-title-wrapper">
+					<!-- <text class="list-title">任务列表</text> -->
+					<view class="task-type-filter">
+						<view 
+							class="filter-tab" 
+							:class="{ 'filter-tab-active': taskTypeFilter === 'all' }" 
+							@click="filterTaskType('all')"
+						>
+							<text>全部</text>
 						</view>
-						<view class="sim-setting-btn" @click="openSimSettings('sms')">
-							<text class="sim-setting-icon">💬</text>
-							<text class="sim-setting-text">{{ smsSimSlot === -1 ? '短信卡' : `卡${smsSimSlot + 1}` }}</text>
+						<view 
+							class="filter-tab" 
+							:class="{ 'filter-tab-active': taskTypeFilter === 'batch' }" 
+							@click="filterTaskType('batch')"
+						>
+							<text>批量任务</text>
 						</view>
-						<view class="refresh-btn" @click="loadTaskList">
-							<text class="refresh-icon">🔄</text>
+						<view 
+							class="filter-tab" 
+							:class="{ 'filter-tab-active': taskTypeFilter === 'single' }" 
+							@click="filterTaskType('single')"
+						>
+							<text>一键任务</text>
 						</view>
 					</view>
 				</view>
 			</view>
+		</view>
 			
 			<view v-if="loading" class="loading">
 				<text>加载中...</text>
@@ -1179,20 +1179,16 @@ import { userApi } from '@/api/user.js';
 			// 取消SIM卡选择
 			cancelSimSelection() {
 				this.simSelectorVisible = false;
-				this.isSettingMode = false;
 				this.pendingCallData = null;
 			},
 			
 			// 拨打电话并录音
 			makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
-				// 检查是否有多张SIM卡且未选择
-				if (this.simCards.length > 1 && this.currentSimSlot === -1) {
-					// 显示SIM卡选择器
-					this.showSimSelector(customer, taskId, onCallEnd, task);
-					return;
-				}
+				// 如果有多张SIM卡且通话卡设置为默认，需要让用户选择
+				// 注意：-1表示使用系统默认，这是允许的，所以不需要弹出选择器
+				// 只有在多卡情况下，如果用户想手动选择卡，才会去设置界面设置
 				
-				// 继续拨打电话
+				// 直接使用已设置的通话卡拨打
 				this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
 			},
 			
@@ -1236,23 +1232,23 @@ import { userApi } from '@/api/user.js';
 					const intent = new Intent(Intent.ACTION_CALL);
 					intent.setData(Uri.parse('tel:' + customer.phone));
 					
-					// 如果是多卡且已选择卡槽，指定SIM卡槽
-					if (this.simCards.length > 1 && this.currentSimSlot !== -1) {
-						console.log(`使用卡槽 ${this.currentSimSlot} 拨打电话: ${customer.phone}`);
+					// 如果通话卡不是系统默认（-1），则指定SIM卡槽
+					if (this.callSimSlot !== -1) {
+						console.log(`使用指定卡槽 ${this.callSimSlot} 拨打电话: ${customer.phone}`);
 						
-						const simCard = this.simCards.find(sim => sim.slotIndex === this.currentSimSlot);
+						const simCard = this.simCards.find(sim => sim.slotIndex === this.callSimSlot);
 						if (simCard && simCard.subscriptionId) {
 							// 尝试多种方式设置SIM卡槽（不同厂商可能使用不同的参数名）
-							intent.putExtra('com.android.phone.extra.slot', this.currentSimSlot);
+							intent.putExtra('com.android.phone.extra.slot', this.callSimSlot);
 							intent.putExtra('subscription', simCard.subscriptionId);
 							intent.putExtra('Subscription', simCard.subscriptionId);
-							intent.putExtra('simSlot', this.currentSimSlot);
-							intent.putExtra('phone', this.currentSimSlot);
-							intent.putExtra('com.android.phone.DialerIndex', this.currentSimSlot);
-							console.log(`已设置SIM卡参数: slotIndex=${this.currentSimSlot}, subscriptionId=${simCard.subscriptionId}`);
+							intent.putExtra('simSlot', this.callSimSlot);
+							intent.putExtra('phone', this.callSimSlot);
+							intent.putExtra('com.android.phone.DialerIndex', this.callSimSlot);
+							console.log(`已设置SIM卡参数: slotIndex=${this.callSimSlot}, subscriptionId=${simCard.subscriptionId}`);
 						}
 					} else {
-						console.log(`直接拨打电话（单卡或默认卡）: ${customer.phone}`);
+						console.log(`使用系统默认卡拨打电话: ${customer.phone}`);
 					}
 					
 					main.startActivity(intent);
@@ -2321,7 +2317,23 @@ import { userApi } from '@/api/user.js';
 								
 								// 使用 Android SmsManager 直接发送短信
 								const SmsManager = plus.android.importClass('android.telephony.SmsManager');
-								const smsManager = SmsManager.getDefault();
+								let smsManager;
+								
+								// 如果短信卡不是系统默认（-1），则使用指定的SIM卡槽
+								if (this.smsSimSlot !== -1) {
+									console.log(`使用指定卡槽 ${this.smsSimSlot} 发送短信`);
+									const simCard = this.simCards.find(sim => sim.slotIndex === this.smsSimSlot);
+									if (simCard && simCard.subscriptionId) {
+										// 使用指定的 subscriptionId 获取 SmsManager
+										smsManager = SmsManager.getSmsManagerForSubscriptionId(simCard.subscriptionId);
+										console.log(`已设置短信卡参数: slotIndex=${this.smsSimSlot}, subscriptionId=${simCard.subscriptionId}`);
+									} else {
+										smsManager = SmsManager.getDefault();
+									}
+								} else {
+									console.log('使用系统默认卡发送短信');
+									smsManager = SmsManager.getDefault();
+								}
 								
 							// 如果短信内容过长，需要分段发送
 							const parts = smsManager.divideMessage(msg1);
@@ -2819,21 +2831,23 @@ import { userApi } from '@/api/user.js';
 				this.tagSelectorVisible = true;
 			},
 			
-			// 启动一键请求轮询
-			startInstantRequestPolling() {
-				// 先清除可能存在的定时器
-				this.stopInstantRequestPolling();
-				
-				// 立即检查一次
+		// 启动一键请求轮询
+		startInstantRequestPolling() {
+			// 先清除可能存在的定时器
+			this.stopInstantRequestPolling();
+			
+			console.log('🚀 启动一键请求轮询...');
+			
+			// 立即检查一次
+			this.checkInstantRequests();
+			
+			// 每3秒检查一次
+			this.instantRequestTimer = setInterval(() => {
 				this.checkInstantRequests();
-				
-				// 每3秒检查一次
-				this.instantRequestTimer = setInterval(() => {
-					this.checkInstantRequests();
-				}, 3000);
-				
-				console.log('一键请求轮询已启动');
-			},
+			}, 3000);
+			
+			console.log('✅ 一键请求轮询已启动，每3秒检查一次');
+		},
 			
 			// 停止一键请求轮询
 			stopInstantRequestPolling() {
@@ -2844,122 +2858,137 @@ import { userApi } from '@/api/user.js';
 				}
 			},
 			
-			// 检查一键请求
-			async checkInstantRequests() {
-				// 如果正在处理请求，跳过本次检查
-				if (this.isProcessingInstantRequest) {
-					return;
-				}
-				
-				try {
-					const response = await getPendingRequests();
-					const requests = response.data || [];
-					
-					if (requests.length > 0) {
-						console.log('检测到一键请求:', requests);
-						// 处理第一个请求
-						await this.processInstantRequest(requests[0]);
-					}
-				} catch (error) {
-					console.error('检查一键请求失败:', error);
-				}
-			},
-			
-		// 处理一键请求
-		async processInstantRequest(request) {
-			this.isProcessingInstantRequest = true;
+		// 检查一键请求
+		async checkInstantRequests() {
+			// 如果正在处理请求，跳过本次检查
+			if (this.isProcessingInstantRequest) {
+				console.log('⏸️ 正在处理请求中，跳过本次检查');
+				return;
+			}
 			
 			try {
-				// 更新状态为处理中
-				await updateRequestStatus(request.id, {
-					status: '1', // 处理中
-					executeTime: this.formatDateTime(new Date())
-				});
+				console.log('🔍 正在检查一键请求...');
+				const response = await getPendingRequests();
+				console.log('📥 API响应:', response);
+				const requests = response.data || [];
 				
-				// 刷新列表显示处理中状态
-				this.loadTaskList();
-				
-				if (request.requestType === '1') {
-					// 拨号请求
-					await this.handleInstantCallRequest(request);
-				} else if (request.requestType === '2') {
-					// 短信请求
-					await this.handleInstantSmsRequest(request);
+				if (requests.length > 0) {
+					console.log('✅ 检测到一键请求:', requests);
+					console.log(`📱 准备处理第一个请求: 类型=${requests[0].requestType === '1' ? '拨号' : '短信'}, 号码=${requests[0].phone}`);
+					// 处理第一个请求
+					await this.processInstantRequest(requests[0]);
+				} else {
+					console.log('📭 暂无待处理的一键请求');
 				}
-				
-				// 更新状态为已完成
-				await updateRequestStatus(request.id, {
-					status: '2' // 已完成
-				});
-				
-				// 刷新列表显示已完成状态
-				this.loadTaskList();
-				
 			} catch (error) {
-				console.error('处理一键请求失败:', error);
-				// 更新状态为失败
-				try {
-					// 获取完整错误信息
-					let fullErrorMsg = error.message || '处理失败';
-					if (error.stack) {
-						fullErrorMsg = `${error.message}\n${error.stack}`;
-					}
-					
-					await updateRequestStatus(request.id, {
-						status: '3', // 失败
-						errorMsg: this.truncateErrorMsg(fullErrorMsg)
-					});
-					
-					// 刷新列表显示失败状态
-					this.loadTaskList();
-				} catch (updateError) {
-					console.error('更新请求状态失败:', updateError);
-				}
-			} finally {
-				this.isProcessingInstantRequest = false;
+				console.error('❌ 检查一键请求失败:', error);
 			}
 		},
 			
-		// 处理一键拨号请求
-		async handleInstantCallRequest(request) {
-			return new Promise((resolve, reject) => {
-				console.log('接收到拨号请求，立即拨打:', request.phone);
-				console.log('关联客户信息:', request.customerId, request.customerName);
-				
-				// 如果打标签弹窗正在显示，先处理冲突
-				if (this.tagSelectorVisible) {
-					console.log('检测到打标签弹窗正在显示，自动给当前客户打"已拨号"标签');
-					// 给当前客户默认打"已拨号"标签
-					this.autoTagCurrentCustomerAndClose();
+	// 处理一键请求
+	async processInstantRequest(request) {
+		console.log('🎯 开始处理一键请求:', request);
+		this.isProcessingInstantRequest = true;
+		
+		try {
+			console.log('📝 更新请求状态为处理中...');
+			// 更新状态为处理中
+			await updateRequestStatus(request.id, {
+				status: '1', // 处理中
+				executeTime: this.formatDateTime(new Date())
+			});
+			
+			// 刷新列表显示处理中状态
+			this.loadTaskList();
+			
+			if (request.requestType === '1') {
+				// 拨号请求
+				console.log('📞 开始处理拨号请求...');
+				await this.handleInstantCallRequest(request);
+			} else if (request.requestType === '2') {
+				// 短信请求
+				console.log('💬 开始处理短信请求...');
+				await this.handleInstantSmsRequest(request);
+			}
+			
+			console.log('✅ 请求处理完成，更新状态为已完成');
+			// 更新状态为已完成
+			await updateRequestStatus(request.id, {
+				status: '2' // 已完成
+			});
+			
+			// 刷新列表显示已完成状态
+			this.loadTaskList();
+			
+		} catch (error) {
+			console.error('❌ 处理一键请求失败:', error);
+			// 更新状态为失败
+			try {
+				// 获取完整错误信息
+				let fullErrorMsg = error.message || '处理失败';
+				if (error.stack) {
+					fullErrorMsg = `${error.message}\n${error.stack}`;
 				}
 				
-				// 构造customer对象，用于makePhoneCallWithRecording
-				// 如果有关联的客户ID和名称，使用关联的信息；否则使用默认值
-				const customer = {
-					id: request.customerId || null, // 使用关联的客户ID
-					customerId: request.customerId || null, // 同时设置customerId字段
-					phone: request.phone,
-					customerName: request.customerName || '一键拨号', // 使用关联的客户名称
-					batchNo: null,
-					tags: null,
-					consumptionAmount: null
-				};
+				await updateRequestStatus(request.id, {
+					status: '3', // 失败
+					errorMsg: this.truncateErrorMsg(fullErrorMsg)
+				});
 				
-				console.log('构造的customer对象:', customer);
-				
-				// 构造一个伪task对象，用于判断是否需要打标签
-				const pseudoTask = {
-					enableTagging: this.enableInstantCallTagging ? '1' : '0'
-				};
-				
-				// 使用与批量拨打相同的方法，包含录音和通话记录功能
-				this.makePhoneCallWithRecording(customer, null, () => {
-					// 通话结束回调
-					console.log('一键拨号通话结束');
-					resolve();
-				}, pseudoTask); // 传入伪task对象，用于打标签判断
-			});
-		},
+				// 刷新列表显示失败状态
+				this.loadTaskList();
+			} catch (updateError) {
+				console.error('更新请求状态失败:', updateError);
+			}
+		} finally {
+			console.log('🔓 释放处理锁');
+			this.isProcessingInstantRequest = false;
+		}
+	},
+			
+	// 处理一键拨号请求
+	async handleInstantCallRequest(request) {
+		return new Promise((resolve, reject) => {
+			console.log('📞 接收到拨号请求，准备拨打:', request.phone);
+			console.log('👤 关联客户信息: ID=', request.customerId, ', 姓名=', request.customerName);
+			
+			// 如果打标签弹窗正在显示，先处理冲突
+			if (this.tagSelectorVisible) {
+				console.log('⚠️ 检测到打标签弹窗正在显示，自动给当前客户打"已拨号"标签');
+				// 给当前客户默认打"已拨号"标签
+				this.autoTagCurrentCustomerAndClose();
+			}
+			
+			// 构造customer对象，用于makePhoneCallWithRecording
+			// 如果有关联的客户ID和名称，使用关联的信息；否则使用默认值
+			const customer = {
+				id: request.customerId || null, // 使用关联的客户ID
+				customerId: request.customerId || null, // 同时设置customerId字段
+				phone: request.phone,
+				customerName: request.customerName || '一键拨号', // 使用关联的客户名称
+				batchNo: null,
+				tags: null,
+				consumptionAmount: null
+			};
+			
+			console.log('📋 构造的customer对象:', customer);
+			
+			// 构造一个伪task对象，用于判断是否需要打标签
+			const pseudoTask = {
+				enableTagging: this.enableInstantCallTagging ? '1' : '0'
+			};
+			
+			console.log(`🏷️ 打标签设置: ${this.enableInstantCallTagging ? '开启' : '关闭'}`);
+			console.log('🚀 开始拨打电话...');
+			
+			// 使用与批量拨打相同的方法，包含录音和通话记录功能
+			this.makePhoneCallWithRecording(customer, null, () => {
+				// 通话结束回调
+				console.log('✅ 一键拨号通话结束');
+				resolve();
+			}, pseudoTask); // 传入伪task对象，用于打标签判断
+		});
+	},
 			
 			// 处理一键短信请求
 			async handleInstantSmsRequest(request) {
@@ -3663,11 +3692,12 @@ import { userApi } from '@/api/user.js';
 	}
 	
 	.header-row-top {
-		justify-content: flex-start;
+		justify-content: space-between;
+		align-items: center;
 	}
 	
 	.header-row-bottom {
-		justify-content: space-between;
+		justify-content: flex-start;
 		align-items: flex-start;
 	}
 	

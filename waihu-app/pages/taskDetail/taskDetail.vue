@@ -1054,36 +1054,44 @@ export default {
                 }
               }
               
-              this.simCards = simList;
-              console.log(`✅ 成功获取 ${simList.length} 张SIM卡信息`);
-              
-              // 从本地存储加载之前在首页选择的SIM卡
-              const savedSimSlot = uni.getStorageSync('selectedSimSlot');
-              
-              // 如果只有一张卡，默认选择
-              if (simList.length === 1) {
-                this.currentSimSlot = simList[0].slotIndex;
-                console.log(`只有一张卡，默认选择卡槽 ${this.currentSimSlot}`);
-              } else if (savedSimSlot !== undefined && savedSimSlot !== null && savedSimSlot !== '') {
-                // 多张卡且之前有选择，恢复之前的选择
-                const savedSlot = parseInt(savedSimSlot);
-                // 验证保存的卡槽是否仍然有效
-                if (simList.some(sim => sim.slotIndex === savedSlot)) {
-                  this.currentSimSlot = savedSlot;
-                  console.log(`✅ 成功加载首页选择的卡槽: ${this.currentSimSlot}`);
-                  
-                  // 显示提示
-                  const simCard = simList.find(sim => sim.slotIndex === savedSlot);
-                  const cardName = simCard ? simCard.displayName : `卡${savedSlot + 1}`;
+            this.simCards = simList;
+            console.log(`✅ 成功获取 ${simList.length} 张SIM卡信息`);
+            
+            // 从本地存储加载首页设置的通话卡
+            const savedCallSimSlot = uni.getStorageSync('callSimSlot');
+            
+            // 如果只有一张卡，默认选择
+            if (simList.length === 1) {
+              this.currentSimSlot = simList[0].slotIndex;
+              console.log(`只有一张卡，默认选择卡槽 ${this.currentSimSlot}`);
+            } else if (savedCallSimSlot !== undefined && savedCallSimSlot !== null && savedCallSimSlot !== '') {
+              // 多张卡且首页有选择通话卡，使用首页设置的通话卡
+              const savedSlot = parseInt(savedCallSimSlot);
+              // -1表示系统默认，或者验证保存的卡槽是否仍然有效
+              if (savedSlot === -1 || simList.some(sim => sim.slotIndex === savedSlot)) {
+                this.currentSimSlot = savedSlot;
+                console.log(`✅ 成功加载首页设置的通话卡槽: ${this.currentSimSlot === -1 ? '系统默认' : this.currentSimSlot}`);
+                
+                // 显示提示
+                if (savedSlot === -1) {
                   uni.showToast({
-                    title: `当前使用${cardName}`,
+                    title: '当前使用系统默认通话卡',
                     icon: 'none',
                     duration: 1500
                   });
                 } else {
-                  console.log('之前选择的卡槽已无效');
+                  const simCard = simList.find(sim => sim.slotIndex === savedSlot);
+                  const cardName = simCard ? simCard.displayName : `卡${savedSlot + 1}`;
+                  uni.showToast({
+                    title: `当前使用${cardName}拨号`,
+                    icon: 'none',
+                    duration: 1500
+                  });
                 }
+              } else {
+                console.log('首页设置的通话卡槽已无效');
               }
+            }
             } else {
               console.log('未检测到激活的SIM卡');
               this.simCards = [];

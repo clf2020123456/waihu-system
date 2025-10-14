@@ -50,6 +50,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 </foreach>
             </if>
         </where>
+        <!-- 排序支持 -->
+        <if test="params.orderBy != null and params.orderBy != ''">
+            order by ${params.orderBy}
+        </if>
     </select>
     
     <select id="selectCustomerById" parameterType="Long" resultMap="CustomerResult">

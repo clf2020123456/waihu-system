@@ -112,6 +112,20 @@ public class CustomerServiceImpl implements ICustomerService
     @Override
     public Customer applyDataPermission(Customer customer, Long currentUserId)
     {
+        return applyDataPermission(customer, currentUserId, null);
+    }
+
+    /**
+     * 根据当前用户应用数据权限（支持前端指定userId筛选）
+     * 
+     * @param customer 客户查询对象
+     * @param currentUserId 当前用户ID
+     * @param filterUserId 前端传递的userId筛选条件
+     * @return 应用权限后的客户查询对象
+     */
+    @Override
+    public Customer applyDataPermission(Customer customer, Long currentUserId, Long filterUserId)
+    {
         // 获取当前用户信息
         SysUser currentUser = userMapper.selectUserById(currentUserId);
         if (currentUser == null) {
@@ -132,12 +146,25 @@ public class CustomerServiceImpl implements ICustomerService
         boolean isSalesman = roles.stream().anyMatch(role -> role.getRoleId() == 2L);
 
         if (isCompanyManager) {
-            // 公司管理员：查看所属公司下的所有客户（groupUserId = 当前用户ID）
-            customer.setGroupUserId(currentUserId);
+            // 公司管理员：查看所属公司下的所有客户
+            // 如果前端指定了userId筛选，则使用userId筛选（前提是该userId在权限范围内）
+            if (filterUserId != null) {
+                // 验证filterUserId是否在公司范围内
+                SysUser filterUser = userMapper.selectUserById(filterUserId);
+                if (filterUser != null && currentUserId.equals(filterUser.getCompanyUserId())) {
+                    // 在公司范围内，允许筛选
+                    customer.setUserId(filterUserId);
+                } else {
+                    // 不在范围内，按groupUserId筛选
+                    customer.setGroupUserId(currentUserId);
+                }
+            } else {
+                // 没有指定userId，按groupUserId筛选所有
+                customer.setGroupUserId(currentUserId);
+            }
         } 
         else if (isMinister) {
             // 部长：查看自己部门及下属业务员的所有客户
-            // 需要查询自己和所有parentUserId = 当前用户ID的业务员
             List<Long> userIds = new ArrayList<>();
             userIds.add(currentUserId); // 加入自己
             
@@ -149,8 +176,20 @@ public class CustomerServiceImpl implements ICustomerService
                 userIds.add(subordinate.getUserId());
             }
             
-            // 使用客户的params来传递用户ID列表
-            customer.getParams().put("userIds", userIds);
+            // 如果前端指定了userId筛选
+            if (filterUserId != null) {
+                // 验证filterUserId是否在自己或下属范围内
+                if (userIds.contains(filterUserId)) {
+                    // 在范围内，允许筛选
+                    customer.setUserId(filterUserId);
+                } else {
+                    // 不在范围内，使用userIds列表筛选
+                    customer.getParams().put("userIds", userIds);
+                }
+            } else {
+                // 没有指定userId，使用userIds列表筛选所有
+                customer.getParams().put("userIds", userIds);
+            }
         } 
         else if (isSalesman) {
             // 业务员：只能查看自己的客户（userId = 当前用户ID）

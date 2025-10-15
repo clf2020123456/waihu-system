@@ -4,7 +4,7 @@
  */
 
 // 基础配置
-const BASE_URL = 'http://192.168.0.102:8085';
+const BASE_URL = 'https://xcx.longkangjk.com:8081/dev-api';
 const TOKEN_KEY = 'token';
 
 // 跳转登录页标志位

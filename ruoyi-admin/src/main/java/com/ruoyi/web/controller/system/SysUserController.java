@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import com.ruoyi.common.annotation.Log;
@@ -823,6 +824,38 @@ public class SysUserController extends BaseController
         // 查询指定公司下的所有用户
         SysUser query = new SysUser();
         query.setCompanyUserId(companyUserId);
+        List<SysUser> userList = userService.selectUserList(query);
+        return success(userList);
+    }
+
+    /**
+     * 根据角色ID获取用户列表（用于通话分析筛选）
+     * @param roleId 角色ID (103=子管理员, 102=公司管理员, 101=部长, 2=业务员)
+     * @param subAdminUserId 子管理员ID（可选）
+     * @param companyUserId 公司管理员ID（可选）
+     * @param parentUserId 上级用户ID（可选，用于查询部长下的业务员）
+     */
+    @GetMapping("/roleUserList/{roleId}")
+    public AjaxResult getRoleUserList(
+            @PathVariable("roleId") Long roleId,
+            @RequestParam(required = false) Long subAdminUserId,
+            @RequestParam(required = false) Long companyUserId,
+            @RequestParam(required = false) Long parentUserId)
+    {
+        SysUser query = new SysUser();
+        query.setRoleId(roleId);
+        
+        // 根据传入的参数进行过滤
+        if (subAdminUserId != null) {
+            query.setSubAdminUserId(subAdminUserId);
+        }
+        if (companyUserId != null) {
+            query.setCompanyUserId(companyUserId);
+        }
+        if (parentUserId != null) {
+            query.setParentUserId(parentUserId);
+        }
+        
         List<SysUser> userList = userService.selectUserList(query);
         return success(userList);
     }

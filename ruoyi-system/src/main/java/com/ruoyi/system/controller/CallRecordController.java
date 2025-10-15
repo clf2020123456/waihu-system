@@ -223,6 +223,7 @@ public class CallRecordController extends BaseController
      */
     @GetMapping("/userStatistics")
     public TableDataInfo getUserStatistics(
+            @RequestParam(required = false) Long subAdminUserId,
             @RequestParam(required = false) Long companyUserId,
             @RequestParam(required = false) Long ministerUserId,
             @RequestParam(required = false) Long salesmanUserId,
@@ -240,11 +241,52 @@ public class CallRecordController extends BaseController
         // 获取当前用户角色
         SysUser currentUser = userMapper.selectUserById(currentUserId);
         List<com.ruoyi.common.core.domain.entity.SysRole> roles = currentUser.getRoles();
+        boolean isSubAdmin = roles.stream().anyMatch(role -> role.getRoleId() == 103L);
         boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
         boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
 
         if (isAdmin) {
-            // 超级管理员：根据筛选条件查看
+            // 超级管理员：支持多条件组合筛选或单独筛选任意层级
+            List<Long> userIds = new ArrayList<>();
+            
+            // 优先级：业务员 > 部长 > 公司管理员 > 子管理员
+            if (salesmanUserId != null) {
+                // 筛选了业务员，只查看该业务员
+                userIds.add(salesmanUserId);
+            } else if (ministerUserId != null) {
+                // 筛选了部长，查看该部长和其下属
+                params = callRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
+            } else if (companyUserId != null) {
+                // 筛选了公司管理员，查看该公司下所有用户
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(companyUserId);
+                List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
+                
+                userIds.add(companyUserId); // 加入公司管理员自己
+                for (SysUser user : companyUsers) {
+                    userIds.add(user.getUserId());
+                }
+            } else if (subAdminUserId != null) {
+                // 筛选了子管理员，查看该子管理员下所有用户
+                SysUser queryUser = new SysUser();
+                queryUser.setSubAdminUserId(subAdminUserId);
+                List<SysUser> subAdminUsers = userMapper.selectUserList(queryUser);
+                
+                userIds.add(subAdminUserId); // 加入子管理员自己
+                for (SysUser user : subAdminUsers) {
+                    userIds.add(user.getUserId());
+                }
+            }
+            
+            // 只有当有具体筛选条件时才设置权限参数
+            if (!userIds.isEmpty() || ministerUserId != null) {
+                if (!userIds.isEmpty()) {
+                    params.put("dataPermissionUserIds", userIds);
+                }
+            }
+            // 如果都没筛选，查看所有用户（不设置权限参数）
+        } else if (isSubAdmin) {
+            // 子管理员：查看自己和下属公司所有用户
             if (salesmanUserId != null) {
                 // 筛选了业务员，只查看该业务员
                 List<Long> userIds = new ArrayList<>();
@@ -254,7 +296,7 @@ public class CallRecordController extends BaseController
                 // 筛选了部长，查看该部长和其下属
                 params = callRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
             } else if (companyUserId != null) {
-                // 筛选了公司，查看该公司下所有用户
+                // 筛选了公司管理员，查看该公司下所有用户
                 SysUser queryUser = new SysUser();
                 queryUser.setCompanyUserId(companyUserId);
                 List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
@@ -265,8 +307,19 @@ public class CallRecordController extends BaseController
                     userIds.add(user.getUserId());
                 }
                 params.put("dataPermissionUserIds", userIds);
+            } else {
+                // 没有筛选，查看自己和所有下属公司用户
+                SysUser queryUser = new SysUser();
+                queryUser.setSubAdminUserId(currentUserId);
+                List<SysUser> subAdminUsers = userMapper.selectUserList(queryUser);
+                
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(currentUserId); // 加入自己
+                for (SysUser user : subAdminUsers) {
+                    userIds.add(user.getUserId());
+                }
+                params.put("dataPermissionUserIds", userIds);
             }
-            // 如果都没筛选，查看所有用户（不设置权限参数）
         } else if (isCompanyManager) {
             // 公司管理员：查看公司下所有用户
             if (salesmanUserId != null) {

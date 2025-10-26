@@ -18,6 +18,18 @@ public class UserCallStatisticsVO
     /** 昵称 */
     private String nickName;
 
+    /** 角色ID */
+    private Long roleId;
+
+    /** 节点类型：company-公司聚合, department-部门聚合, person-个人 */
+    private String nodeType;
+
+    /** 聚合键值：公司ID、部长ID等 */
+    private Long aggregateKey;
+
+    /** 显示名称：公司名称、部门名称、个人昵称 */
+    private String displayName;
+
     /** 总通话时长（秒） */
     private Long totalCallDuration;
 
@@ -82,6 +94,46 @@ public class UserCallStatisticsVO
     public void setNickName(String nickName)
     {
         this.nickName = nickName;
+    }
+
+    public Long getRoleId()
+    {
+        return roleId;
+    }
+
+    public void setRoleId(Long roleId)
+    {
+        this.roleId = roleId;
+    }
+
+    public String getNodeType()
+    {
+        return nodeType;
+    }
+
+    public void setNodeType(String nodeType)
+    {
+        this.nodeType = nodeType;
+    }
+
+    public Long getAggregateKey()
+    {
+        return aggregateKey;
+    }
+
+    public void setAggregateKey(Long aggregateKey)
+    {
+        this.aggregateKey = aggregateKey;
+    }
+
+    public String getDisplayName()
+    {
+        return displayName;
+    }
+
+    public void setDisplayName(String displayName)
+    {
+        this.displayName = displayName;
     }
 
     public Long getTotalCallDuration()

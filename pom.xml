@@ -10,7 +10,7 @@
 
     <name>ruoyi</name>
     <url>http://www.ruoyi.vip</url>
-    <description>智拨号手机系统</description>
+    <description>手机智拨号系统</description>
     
     <properties>
         <ruoyi.version>3.9.0</ruoyi.version>

@@ -3,7 +3,7 @@
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.ruoyi.system.mapper.SmsRecordMapper">
-    
+
     <resultMap type="SmsRecord" id="SmsRecordResult">
         <result property="id"    column="id"    />
         <result property="userId"    column="user_id"    />
@@ -24,14 +24,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSmsRecordVo">
-        select s.id, s.user_id, u.nick_name as user_name, s.relation_id, s.task_id, s.batch_no, s.customer_name, s.phone, s.consumption_amount, s.sms_content, s.reply_content, s.remark, s.create_by, s.create_time, s.update_by, s.update_time 
+        select s.id, s.user_id, u.nick_name as user_name, s.relation_id, s.task_id, s.batch_no, s.customer_name, s.phone, s.consumption_amount, s.sms_content, s.reply_content, s.remark, s.create_by, s.create_time, s.update_by, s.update_time
         from sms_record s
         left join sys_user u on s.user_id = u.user_id
     </sql>
 
     <select id="selectSmsRecordList" parameterType="SmsRecord" resultMap="SmsRecordResult">
         <include refid="selectSmsRecordVo"/>
-        <where>  
+        <where>
             <if test="userId != null "> and s.user_id = #{userId}</if>
             <if test="relationId != null "> and s.relation_id = #{relationId}</if>
             <if test="taskId != null "> and s.task_id = #{taskId}</if>
@@ -41,12 +41,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="consumptionAmount != null "> and s.consumption_amount = #{consumptionAmount}</if>
             <if test="smsContent != null  and smsContent != ''"> and s.sms_content like concat('%', #{smsContent}, '%')</if>
             <if test="replyContent != null  and replyContent != ''"> and s.reply_content like concat('%', #{replyContent}, '%')</if>
-            
+
             <!-- 数据权限过滤：直接按用户ID -->
             <if test="params.dataPermissionUserId != null">
                 and s.user_id = #{params.dataPermissionUserId}
             </if>
-            
+
             <!-- 数据权限过滤：按用户ID列表（部长和下属） -->
             <if test="params.dataPermissionUserIds != null and params.dataPermissionUserIds.size() > 0">
                 and s.user_id in
@@ -57,7 +57,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </where>
         order by s.create_time desc
     </select>
-    
+
     <select id="selectSmsRecordById" parameterType="Long" resultMap="SmsRecordResult">
         <include refid="selectSmsRecordVo"/>
         where s.id = #{id}
@@ -125,7 +125,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </delete>
 
     <delete id="deleteSmsRecordByIds" parameterType="String">
-        delete from sms_record where id in 
+        delete from sms_record where id in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>
@@ -154,12 +154,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="batchNo != null and batchNo != ''">
                 AND batch_no = #{batchNo}
             </if>
-            
+
             <!-- 数据权限过滤：直接按用户ID -->
             <if test="dataPermissionUserId != null">
                 AND user_id = #{dataPermissionUserId}
             </if>
-            
+
             <!-- 数据权限过滤：按用户ID列表（部长和下属） -->
             <if test="dataPermissionUserIds != null and dataPermissionUserIds.size() > 0">
                 AND user_id in
@@ -168,5 +168,189 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 </foreach>
             </if>
         </where>
+    </select>
+
+    <!-- 用户短信统计结果映射 -->
+    <resultMap type="com.ruoyi.system.domain.vo.UserSmsStatisticsVO" id="UserSmsStatisticsResult">
+        <result property="userId"    column="user_id"    />
+        <result property="userName"    column="user_name"    />
+        <result property="nickName"    column="nick_name"    />
+        <result property="roleId"    column="role_id"    />
+        <result property="nodeType"    column="node_type"    />
+        <result property="aggregateKey"    column="aggregate_key"    />
+        <result property="displayName"    column="display_name"    />
+        <result property="uniquePhoneCount"    column="unique_phone_count"    />
+        <result property="totalRecords"    column="total_records"    />
+    </resultMap>
+
+    <!-- 查询公司聚合统计（某子管理员下的各个公司的总统计） -->
+    <select id="selectCompanyAggregateStatistics" parameterType="map" resultMap="UserSmsStatisticsResult">
+        SELECT
+            cu.user_id,
+            cu.nick_name as display_name,
+            cu.user_id as aggregate_key,
+            'company' as node_type,
+            IFNULL(COUNT(DISTINCT s.phone), 0) as unique_phone_count,
+            IFNULL(COUNT(s.id), 0) as total_records
+        FROM sys_user cu
+        INNER JOIN sys_user_role cur ON cu.user_id = cur.user_id AND cur.role_id = 102
+        LEFT JOIN (
+            -- 查找公司管理员及其所有下级（兼容低版本MySQL）
+            SELECT DISTINCT u1.user_id, cu1.user_id as company_user_id
+            FROM sys_user cu1
+            INNER JOIN sys_user_role cur1 ON cu1.user_id = cur1.user_id AND cur1.role_id = 102
+            LEFT JOIN sys_user u1 ON (
+                u1.user_id = cu1.user_id
+                OR u1.parent_user_id = cu1.user_id
+                OR u1.parent_user_id IN (
+                    SELECT user_id FROM sys_user 
+                    WHERE parent_user_id = cu1.user_id AND del_flag = '0'
+                )
+                OR u1.parent_user_id IN (
+                    SELECT user_id FROM sys_user 
+                    WHERE parent_user_id IN (
+                        SELECT user_id FROM sys_user 
+                        WHERE parent_user_id = cu1.user_id AND del_flag = '0'
+                    ) AND del_flag = '0'
+                )
+                OR u1.parent_user_id IN (
+                    SELECT user_id FROM sys_user 
+                    WHERE parent_user_id IN (
+                        SELECT user_id FROM sys_user 
+                        WHERE parent_user_id IN (
+                            SELECT user_id FROM sys_user 
+                            WHERE parent_user_id = cu1.user_id AND del_flag = '0'
+                        ) AND del_flag = '0'
+                    ) AND del_flag = '0'
+                )
+            )
+            WHERE cu1.del_flag = '0' AND u1.del_flag = '0'
+        ) all_subordinates ON all_subordinates.company_user_id = cu.user_id
+        LEFT JOIN sms_record s ON s.user_id = all_subordinates.user_id
+            <if test="startTime != null and startTime != ''">
+                AND s.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND s.create_time &lt;= #{endTime}
+            </if>
+        <where>
+            cu.del_flag = '0'
+            <if test="subAdminUserId != null">
+                AND cu.sub_admin_user_id = #{subAdminUserId}
+            </if>
+            <if test="companyUserIds != null and companyUserIds.size() > 0">
+                AND cu.user_id in
+                <foreach collection="companyUserIds" item="cid" open="(" separator="," close=")">
+                    #{cid}
+                </foreach>
+            </if>
+        </where>
+        GROUP BY cu.user_id, cu.nick_name
+        ORDER BY unique_phone_count DESC
+    </select>
+
+    <!-- 查询部门聚合统计（某公司下的各个部门的总统计，包括直属业务员） -->
+    <select id="selectDepartmentAggregateStatistics" parameterType="map" resultMap="UserSmsStatisticsResult">
+        SELECT
+            COALESCE(mu.user_id, #{companyUserId}) as user_id,
+            COALESCE(mu.nick_name, '直属业务员') as display_name,
+            COALESCE(mu.user_id, #{companyUserId}) as aggregate_key,
+            'department' as node_type,
+            IFNULL(COUNT(DISTINCT s.phone), 0) as unique_phone_count,
+            IFNULL(COUNT(s.id), 0) as total_records
+        FROM sys_user u
+        INNER JOIN sys_user_role ur ON u.user_id = ur.user_id AND ur.role_id IN (101, 2)
+        LEFT JOIN sys_user mu ON u.parent_user_id = mu.user_id AND mu.user_id != #{companyUserId}
+        LEFT JOIN (
+            -- 查找部长及其所有下级（兼容低版本MySQL）
+            SELECT DISTINCT u1.user_id, 
+                   CASE WHEN u1.parent_user_id = #{companyUserId} THEN u1.user_id ELSE u1.parent_user_id END as minister_user_id
+            FROM sys_user u1
+            WHERE u1.del_flag = '0'
+              AND (
+                  u1.parent_user_id = #{companyUserId}
+                  OR u1.parent_user_id IN (
+                      SELECT user_id FROM sys_user 
+                      WHERE parent_user_id = #{companyUserId} AND del_flag = '0'
+                  )
+                  OR u1.parent_user_id IN (
+                      SELECT user_id FROM sys_user 
+                      WHERE parent_user_id IN (
+                          SELECT user_id FROM sys_user 
+                          WHERE parent_user_id = #{companyUserId} AND del_flag = '0'
+                      ) AND del_flag = '0'
+                  )
+                  OR u1.parent_user_id IN (
+                      SELECT user_id FROM sys_user 
+                      WHERE parent_user_id IN (
+                          SELECT user_id FROM sys_user 
+                          WHERE parent_user_id IN (
+                              SELECT user_id FROM sys_user 
+                              WHERE parent_user_id = #{companyUserId} AND del_flag = '0'
+                          ) AND del_flag = '0'
+                      ) AND del_flag = '0'
+                  )
+              )
+        ) all_subordinates ON all_subordinates.user_id = u.user_id
+        LEFT JOIN sms_record s ON s.user_id = all_subordinates.user_id
+            <if test="startTime != null and startTime != ''">
+                AND s.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND s.create_time &lt;= #{endTime}
+            </if>
+        <where>
+            u.del_flag = '0'
+            AND u.parent_user_id = #{companyUserId}
+        </where>
+        GROUP BY COALESCE(mu.user_id, #{companyUserId}), COALESCE(mu.nick_name, '直属业务员')
+        HAVING COUNT(s.id) > 0 OR COUNT(u.user_id) > 0
+        ORDER BY unique_phone_count DESC
+    </select>
+
+    <!-- 查询个人统计（某部门下的各个业务员，或指定用户） -->
+    <select id="selectPersonStatistics" parameterType="map" resultMap="UserSmsStatisticsResult">
+        SELECT
+            u.user_id,
+            u.user_name,
+            u.nick_name as display_name,
+            u.user_id as aggregate_key,
+            'person' as node_type,
+            COALESCE(ur.role_id, 2) as role_id,
+            IFNULL(COUNT(DISTINCT s.phone), 0) as unique_phone_count,
+            IFNULL(COUNT(s.id), 0) as total_records
+        FROM sys_user u
+        LEFT JOIN sys_user_role ur ON u.user_id = ur.user_id AND ur.role_id IN (103, 102, 101, 2)
+        LEFT JOIN sms_record s ON u.user_id = s.user_id
+            <if test="startTime != null and startTime != ''">
+                AND s.create_time &gt;= #{startTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                AND s.create_time &lt;= #{endTime}
+            </if>
+        <where>
+            u.del_flag = '0'
+            <choose>
+                <when test="userIds != null and userIds.size() > 0">
+                    <!-- 查询指定的用户列表（优先级最高，不限角色） -->
+                    AND u.user_id in
+                    <foreach collection="userIds" item="uid" open="(" separator="," close=")">
+                        #{uid}
+                    </foreach>
+                </when>
+                <when test="parentUserId != null">
+                    <!-- 查询下属业务员（限定角色为业务员） -->
+                    AND u.parent_user_id = #{parentUserId}
+                    AND ur.role_id = 2
+                </when>
+                <when test="companyUserId != null">
+                    <!-- 查询直接挂在公司下的业务员（限定角色为业务员） -->
+                    AND u.parent_user_id = #{companyUserId}
+                    AND ur.role_id = 2
+                </when>
+            </choose>
+        </where>
+        GROUP BY u.user_id, u.user_name, u.nick_name, ur.role_id
+        ORDER BY unique_phone_count DESC
     </select>
 </mapper>

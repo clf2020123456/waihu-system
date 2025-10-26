@@ -7,12 +7,16 @@ import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.SecurityUtils;
+import com.ruoyi.common.utils.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.ruoyi.system.mapper.SmsRecordMapper;
 import com.ruoyi.system.mapper.SysUserMapper;
+import com.ruoyi.system.mapper.CustomerMapper;
 import com.ruoyi.system.domain.SmsRecord;
+import com.ruoyi.system.domain.Customer;
 import com.ruoyi.system.domain.vo.SmsStatisticsVO;
+import com.ruoyi.system.domain.vo.UserSmsStatisticsVO;
 import com.ruoyi.system.service.ISmsRecordService;
 
 /**
@@ -29,6 +33,9 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
     @Autowired
     private SysUserMapper userMapper;
+
+    @Autowired
+    private CustomerMapper customerMapper;
 
     /**
      * 查询短信记录
@@ -73,7 +80,32 @@ public class SmsRecordServiceImpl implements ISmsRecordService
             }
         }
         smsRecord.setCreateTime(DateUtils.getNowDate());
-        return smsRecordMapper.insertSmsRecord(smsRecord);
+        int result = smsRecordMapper.insertSmsRecord(smsRecord);
+        
+        // 插入短信记录成功后，根据手机号更新客户表的 sms_status 为 1（已发送）
+        if (result > 0 && StringUtils.isNotEmpty(smsRecord.getPhone())) {
+            try {
+                // 查询客户
+                Customer queryCustomer = new Customer();
+                queryCustomer.setPhone(smsRecord.getPhone());
+                List<Customer> customers = customerMapper.selectCustomerList(queryCustomer);
+                
+                // 更新所有匹配手机号的客户的短信状态
+                if (customers != null && !customers.isEmpty()) {
+                    for (Customer customer : customers) {
+                        customer.setSmsStatus("1"); // 1=已发送
+                        customer.setUpdateTime(DateUtils.getNowDate());
+                        customerMapper.updateCustomer(customer);
+                    }
+                }
+            } catch (Exception e) {
+                // 更新客户状态失败不影响短信记录的插入
+                // 可以记录日志，但不抛出异常
+                System.err.println("更新客户短信状态失败: " + e.getMessage());
+            }
+        }
+        
+        return result;
     }
 
     /**
@@ -294,5 +326,41 @@ public class SmsRecordServiceImpl implements ISmsRecordService
 
         params.put("dataPermissionUserIds", userIds);
         return params;
+    }
+
+    /**
+     * 查询公司聚合统计
+     *
+     * @param params 查询参数
+     * @return 公司聚合统计列表
+     */
+    @Override
+    public List<UserSmsStatisticsVO> selectCompanyAggregateStatistics(Map<String, Object> params)
+    {
+        return smsRecordMapper.selectCompanyAggregateStatistics(params);
+    }
+
+    /**
+     * 查询部门聚合统计
+     *
+     * @param params 查询参数
+     * @return 部门聚合统计列表
+     */
+    @Override
+    public List<UserSmsStatisticsVO> selectDepartmentAggregateStatistics(Map<String, Object> params)
+    {
+        return smsRecordMapper.selectDepartmentAggregateStatistics(params);
+    }
+
+    /**
+     * 查询个人统计
+     *
+     * @param params 查询参数
+     * @return 个人统计列表
+     */
+    @Override
+    public List<UserSmsStatisticsVO> selectPersonStatistics(Map<String, Object> params)
+    {
+        return smsRecordMapper.selectPersonStatistics(params);
     }
 }

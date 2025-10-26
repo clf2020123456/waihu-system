@@ -179,8 +179,8 @@ public class SysLoginService
      */
     public void validateOemSystem(String username)
     {
-        // 固定验证"外呼系统"
-        boolean isValid = oemSystemService.validateOemSystem("外呼系统");
+        // 固定验证"手机智拨号系统"
+        boolean isValid = oemSystemService.validateOemSystem("手机智拨号系统");
         if (!isValid)
         {
             AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, "系统已过期或未开启，请联系管理员"));

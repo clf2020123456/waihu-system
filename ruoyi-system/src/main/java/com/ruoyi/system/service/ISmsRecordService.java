@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import com.ruoyi.system.domain.SmsRecord;
 import com.ruoyi.system.domain.vo.SmsStatisticsVO;
+import com.ruoyi.system.domain.vo.UserSmsStatisticsVO;
 
 /**
  * 短信记录Service接口
@@ -98,4 +99,28 @@ public interface ISmsRecordService
      * @return 包含用户ID列表的参数Map
      */
     public Map<String, Object> getMinisterAndSubordinatesIds(Map<String, Object> params, Long ministerUserId);
+
+    /**
+     * 查询公司聚合统计
+     * 
+     * @param params 查询参数
+     * @return 公司聚合统计列表
+     */
+    public List<UserSmsStatisticsVO> selectCompanyAggregateStatistics(Map<String, Object> params);
+
+    /**
+     * 查询部门聚合统计
+     * 
+     * @param params 查询参数
+     * @return 部门聚合统计列表
+     */
+    public List<UserSmsStatisticsVO> selectDepartmentAggregateStatistics(Map<String, Object> params);
+
+    /**
+     * 查询个人统计
+     * 
+     * @param params 查询参数
+     * @return 个人统计列表
+     */
+    public List<UserSmsStatisticsVO> selectPersonStatistics(Map<String, Object> params);
 }

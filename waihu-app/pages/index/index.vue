@@ -386,6 +386,7 @@ import callRecordApi from '@/api/callRecord.js';
 import smsRecordApi from '@/api/smsRecord.js';
 import { getPendingRequests, updateRequestStatus, getInstantRequestList } from '@/api/instantRequest.js';
 import { userApi } from '@/api/user.js';
+import callRecordingHelper from '@/utils/callRecordingHelper.js';
 		
 		export default {
 
@@ -445,6 +446,8 @@ import { userApi } from '@/api/user.js';
 			simSettingType: 'call', // 当前设置的类型：'call'=通话卡, 'sms'=短信卡
 			pendingCallData: null, // 待拨打的电话数据
 			enableInstantCallTagging: false, // 一键拨号打标签开关
+			phoneStateReceivers: [], // 存储已注册的电话状态广播接收器
+			activeCallRecords: [], // 存储当前活跃的通话记录
 			}
 		},
 		computed: {
@@ -512,8 +515,11 @@ import { userApi } from '@/api/user.js';
 			if (savedInstantTagging !== undefined && savedInstantTagging !== null && savedInstantTagging !== '') {
 				this.enableInstantCallTagging = savedInstantTagging === 'true' || savedInstantTagging === true;
 			}
-			// 启动一键请求轮询
-			this.startInstantRequestPolling();
+		// 启动一键请求轮询
+		this.startInstantRequestPolling();
+		
+		// ✅ 启动时清理旧录音文件（使用录音帮助类）
+		callRecordingHelper.cleanupOldRecordings();
 		},
 			onShow() {
 				// 页面显示时刷新数据并检查正在进行的通话
@@ -530,6 +536,12 @@ import { userApi } from '@/api/user.js';
 				// 页面卸载时清理任务和轮询
 				this.sendingTasks = [];
 				this.stopInstantRequestPolling();
+				
+				// 清理所有广播接收器
+				this.unregisterAllPhoneStateReceivers();
+				
+				// 清理所有活跃的通话记录定时器
+				this.cleanupActiveCallRecords();
 			},
 		methods: {
 			// 获取当前登录用户ID
@@ -923,33 +935,33 @@ import { userApi } from '@/api/user.js';
 									setTimeout(() => {
 										callNext();
 									}, intervalTime * 1000);
-							} else {
-								// 所有号码拨打完成
-								this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
-								if (index >= total) {
-									// 更新任务状态为已完成（3）
-									try {
-										await put('/system/task', {
-											id: taskId,
-											taskStatus: '3'
+								} else {
+									// 所有号码拨打完成
+									this.sendingTasks = this.sendingTasks.filter(id => id !== taskId);
+									if (index >= total) {
+										// 更新任务状态为已完成（3）
+										try {
+											await put('/system/task', {
+												id: taskId,
+												taskStatus: '3'
+											});
+											task.taskStatus = '3';
+											this.calculateStats(); // 更新统计数据
+										} catch (error) {
+											console.error('更新任务状态失败:', error);
+										}
+										
+										uni.showToast({
+											title: `拨打完成(${total}个号码)`,
+											icon: 'success',
+											duration: 1000
 										});
-										task.taskStatus = '3';
-										this.calculateStats(); // 更新统计数据
-									} catch (error) {
-										console.error('更新任务状态失败:', error);
 									}
-									
-									uni.showToast({
-										title: `拨打完成(${total}个号码)`,
-										icon: 'success',
-										duration: 1000
-									});
 								}
-							}
 							};
 							
 							// 拨打当前号码
-							this.makePhoneCallWithRecording(customer, taskId, callNextCustomer, task);
+							await this.makePhoneCallWithRecording(customer, taskId, callNextCustomer, task);
 							
 						} catch (error) {
 							console.error('拨号过程出错:', error);
@@ -1002,6 +1014,75 @@ import { userApi } from '@/api/user.js';
 					return true;
 				} catch (error) {
 					console.error('请求电话状态权限失败:', error);
+					return false;
+				}
+			},
+			
+			// 请求拨打电话权限
+			async requestCallPhonePermission() {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						const main = plus.android.runtimeMainActivity();
+						const PackageManager = plus.android.importClass('android.content.pm.PackageManager');
+						const Build = plus.android.importClass('android.os.Build');
+						
+						// Android 6.0 及以上需要动态请求权限
+						if (Build.VERSION.SDK_INT >= 23) {
+							const CALL_PHONE = 'android.permission.CALL_PHONE';
+							const result = main.checkSelfPermission(CALL_PHONE);
+							
+							if (result !== PackageManager.PERMISSION_GRANTED) {
+								console.log('请求拨打电话权限...');
+								uni.showToast({
+									title: '需要拨打电话权限',
+									icon: 'none',
+									duration: 2000
+								});
+								
+								main.requestPermissions([CALL_PHONE], 1004);
+								
+								// 等待权限结果
+								return new Promise((resolve) => {
+									setTimeout(() => {
+										const newResult = main.checkSelfPermission(CALL_PHONE);
+										if (newResult === PackageManager.PERMISSION_GRANTED) {
+											console.log('✅ 拨打电话权限已授予');
+											uni.showToast({
+												title: '权限已授予',
+												icon: 'success',
+												duration: 1500
+											});
+											resolve(true);
+										} else {
+											console.log('❌ 拨打电话权限被拒绝');
+											uni.showToast({
+												title: '拨打电话权限被拒绝',
+												icon: 'none',
+												duration: 2000
+											});
+											resolve(false);
+										}
+									}, 1000);
+								});
+							} else {
+								console.log('✅ 已有拨打电话权限');
+								return true;
+							}
+						} else {
+							// Android 6.0 以下直接认为有权限
+							return true;
+						}
+					}
+					// #endif
+					return true;
+				} catch (error) {
+					console.error('请求拨打电话权限失败:', error);
+					uni.showToast({
+						title: '权限请求失败',
+						icon: 'none',
+						duration: 2000
+					});
 					return false;
 				}
 			},
@@ -1138,7 +1219,7 @@ import { userApi } from '@/api/user.js';
 			},
 			
 			// 选择SIM卡
-			selectSIMCard(slotIndex) {
+			async selectSIMCard(slotIndex) {
 				// 根据类型保存到不同的变量
 				if (this.simSettingType === 'sms') {
 					this.smsSimSlot = slotIndex;
@@ -1161,7 +1242,7 @@ import { userApi } from '@/api/user.js';
 				
 				const tipText = this.simSettingType === 'sms' ? '短信卡' : '通话卡';
 				uni.showToast({
-					title: `${tipText}已切换至${cardName}`,
+					title: `已切换至${cardName}`,
 					icon: 'success',
 					duration: 1500
 				});
@@ -1171,7 +1252,7 @@ import { userApi } from '@/api/user.js';
 				// 如果是拨号触发的选择，继续拨打电话
 				if (this.pendingCallData) {
 					const { customer, taskId, onCallEnd, task } = this.pendingCallData;
-					this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
+					await this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
 					this.pendingCallData = null;
 				}
 			},
@@ -1183,45 +1264,61 @@ import { userApi } from '@/api/user.js';
 			},
 			
 			// 拨打电话并录音
-			makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
+			async makePhoneCallWithRecording(customer, taskId, onCallEnd, task) {
 				// 如果有多张SIM卡且通话卡设置为默认，需要让用户选择
 				// 注意：-1表示使用系统默认，这是允许的，所以不需要弹出选择器
 				// 只有在多卡情况下，如果用户想手动选择卡，才会去设置界面设置
 				
 				// 直接使用已设置的通话卡拨打
-				this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
+				await this.makePhoneCallWithSIM(customer, taskId, onCallEnd, task);
 			},
 			
 			// 使用指定SIM卡拨打电话
-			makePhoneCallWithSIM(customer, taskId, onCallEnd, task) {
-					console.log(`开始拨打给${customer.phone}`);
-					
-					// 创建通话记录
-					const callRecord = {
-						relationId: customer.id,
-						customerName: customer.customerName || '未知客户',
-						phone: customer.phone,
-						callDuration: 0,
-						callRecordingUrl: null,
-						taskId: taskId,
-						batchNo: customer.batchNo || null,
-						tags: customer.tags || null,
-						consumptionAmount: customer.consumptionAmount,
-						recordingStarted: false,  // 标记录音是否已启动
-						callStartTime: Date.now(),  // 记录通话开始时间戳
-						callStartTimeDate: new Date()  // 记录完整时间对象
-					};
-					console.log('consumptionAmount', callRecord.consumptionAmount);
-					console.log('通话开始时间:', new Date(callRecord.callStartTime).toLocaleString());
-					
-			// 显示悬浮窗（传入客户名称、电话、批次号、消费金额、备注）
-			this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.batchNo, customer.consumptionAmount, customer.customerRemark);
+			async makePhoneCallWithSIM(customer, taskId, onCallEnd, task) {
+				console.log(`开始拨打给${customer.phone}`);
 				
+				// 先检查拨打电话权限
+				const hasCallPermission = await this.requestCallPhonePermission();
+				if (!hasCallPermission) {
+					console.error('没有拨打电话权限，无法继续');
+					uni.showToast({
+						title: '需要拨打电话权限才能继续',
+						icon: 'none',
+						duration: 2000
+					});
+					// 权限被拒绝，直接调用结束回调
+					if (onCallEnd) {
+						onCallEnd();
+					}
+					return;
+				}
+				
+				// 创建通话记录
+				const callRecord = {
+					relationId: customer.id,
+					customerName: customer.customerName || '未知客户',
+					phone: customer.phone,
+					callDuration: 0,
+					callRecordingUrl: null,
+					taskId: taskId,
+					batchNo: customer.batchNo || null,
+					tags: customer.tags || null,
+					consumptionAmount: customer.consumptionAmount,
+					recordingStarted: false,  // 标记录音是否已启动
+					callStartTime: Date.now(),  // 记录通话开始时间戳
+					callStartTimeDate: new Date()  // 记录完整时间对象
+				};
+				console.log('consumptionAmount', callRecord.consumptionAmount);
+				console.log('通话开始时间:', new Date(callRecord.callStartTime).toLocaleString());
+				
+				// 显示悬浮窗（传入客户名称、电话、批次号、消费金额、备注）
+				this.showFloatingWindow(customer.customerName || '未知客户', customer.phone, customer.batchNo, customer.consumptionAmount, customer.customerRemark);
+			
 				// 上报实时通话状态到服务器
 				this.reportActiveCall(customer, taskId, task);
-					
-			// 使用Intent进行拨号，支持指定SIM卡（Android App端）- 强制使用ACTION_CALL直接拨打
-			try {
+				
+				// 使用Intent进行拨号，支持指定SIM卡（Android App端）- 强制使用ACTION_CALL直接拨打
+				try {
 				// #ifdef APP-PLUS
 				if (plus.os.name === 'Android') {
 					const main = plus.android.runtimeMainActivity();
@@ -1274,17 +1371,7 @@ import { userApi } from '@/api/user.js';
 						
 						// 不在这里启动录音，等检测到通话开始后再启动
 						// 开始监听通话状态
-						this.startCallStatusMonitoring(callRecord, () => {
-							// 通话结束，保存记录
-							console.log('consumptionAmount', callRecord.consumptionAmount);
-							this.saveCallRecord(callRecord);
-							console.log("通话结束，保存记录");
-							
-							// 清除实时通话状态
-							this.clearActiveCall();
-							
-							onCallEnd();
-						}, customer, taskId, task);
+						this.startCallStatusMonitoring(callRecord, onCallEnd, customer, taskId, task);
 						
 					} catch (error) {
 						console.error(`拨打电话失败(${customer.phone}):`, error);
@@ -1566,6 +1653,10 @@ import { userApi } from '@/api/user.js';
 					duration: 1000
 				});
 					
+				// ✅ 保存到活跃通话记录列表
+				this.activeCallRecords.push(callRecord);
+				console.log(`📝 当前活跃通话记录数: ${this.activeCallRecords.length}`);
+					
 				// 使用固定时间间隔，5分钟后自动继续下一个号码
 				const timeoutTimer = setTimeout(() => {
 					if (isCallActive) {
@@ -1574,7 +1665,7 @@ import { userApi } from '@/api/user.js';
 						
 						// 停止录音（如果已启动）
 						if (callRecord.recordingStarted) {
-							this.stopCallRecording(callRecord);
+							callRecordingHelper.stopRecording(callRecord);
 						}
 						
 						// 计算通话时长
@@ -1596,9 +1687,12 @@ import { userApi } from '@/api/user.js';
 						// 清除实时通话状态
 						this.clearActiveCall();
 						
+						// ✅ 从活跃通话记录列表中移除
+						this.removeFromActiveCallRecords(callRecord);
+						
 						// 检查是否需要打标签
 						if (task && task.enableTagging === '1') {
-							// 显示标签选择器
+							// 显示标签选择器，在标签选择完成后保存通话记录
 							this.showTagSelector(customer, callRecord, onCallEnd, taskId);
 						} else {
 							// 关闭打标签，默认设置为"已拨号"
@@ -1618,6 +1712,10 @@ import { userApi } from '@/api/user.js';
 							} catch (error) {
 								console.error('更新客户标签失败:', error);
 							}
+							
+							// 不需要打标签时，在这里保存通话记录
+							console.log('保存通话记录（超时，无需打标签），标签:', callRecord.tags);
+							await this.saveCallRecord(callRecord);
 							
 							// 直接执行下一个拨号
 							setTimeout(() => {
@@ -1642,8 +1740,10 @@ import { userApi } from '@/api/user.js';
 						if (status === 2 && !callRecord.recordingStarted) {
 							console.log('检测到通话建立，启动录音');
 							callRecord.recordingStarted = true;
-							this.startCallRecording(callRecord, () => {
-								console.log('通话录音已启动');
+							callRecordingHelper.startRecording(callRecord).then(success => {
+								if (success) {
+									console.log('通话录音已启动');
+								}
 							});
 						}
 						
@@ -1657,7 +1757,7 @@ import { userApi } from '@/api/user.js';
 						
 						// 停止录音（如果已启动）
 						if (callRecord.recordingStarted) {
-							this.stopCallRecording(callRecord);
+							callRecordingHelper.stopRecording(callRecord);
 						}
 						
 						// 计算通话时长
@@ -1679,9 +1779,12 @@ import { userApi } from '@/api/user.js';
 						// 清除实时通话状态
 						this.clearActiveCall();
 						
+						// ✅ 从活跃通话记录列表中移除
+						this.removeFromActiveCallRecords(callRecord);
+						
 						// 检查是否需要打标签
 						if (task && task.enableTagging === '1') {
-							// 显示标签选择器
+							// 显示标签选择器，在标签选择完成后保存通话记录
 							this.showTagSelector(customer, callRecord, onCallEnd, taskId);
 						} else {
 							// 关闭打标签，默认设置为"已拨号"
@@ -1703,6 +1806,10 @@ import { userApi } from '@/api/user.js';
 							} catch (error) {
 								console.error('更新客户标签失败:', error);
 							}
+							
+							// 不需要打标签时，在这里保存通话记录
+							console.log('保存通话记录（无需打标签），标签:', callRecord.tags);
+							await this.saveCallRecord(callRecord);
 							
 							// 直接执行下一个拨号
 							setTimeout(() => {
@@ -1737,19 +1844,34 @@ import { userApi } from '@/api/user.js';
 						let currentStatus = telManager.getCallState();
 						callback(currentStatus);
 						
-						// 注册电话状态变化监听器
-						let receiver = plus.android.implements('io.dcloud.android.content.BroadcastReceiver', {
-							onReceive: (context, intent) => {
-								plus.android.importClass(intent);
-								let status = telManager.getCallState();
-								callback(status);
-							}
-						});
-						
-						let IntentFilter = plus.android.importClass("android.content.IntentFilter");
-						let filter = new IntentFilter();
-						filter.addAction(telephonyManager.ACTION_PHONE_STATE_CHANGED);
-						maintest.registerReceiver(receiver, filter);
+						// 只在第一次调用时注册监听器，避免重复注册
+						if (this.phoneStateReceivers.length === 0) {
+							console.log('🎯 首次注册电话状态监听器');
+							
+							// 注册电话状态变化监听器
+							let receiver = plus.android.implements('io.dcloud.android.content.BroadcastReceiver', {
+								onReceive: (context, intent) => {
+									plus.android.importClass(intent);
+									let status = telManager.getCallState();
+									callback(status);
+								}
+							});
+							
+							let IntentFilter = plus.android.importClass("android.content.IntentFilter");
+							let filter = new IntentFilter();
+							filter.addAction(telephonyManager.ACTION_PHONE_STATE_CHANGED);
+							maintest.registerReceiver(receiver, filter);
+							
+							// ✅ 保存receiver引用，以便后续注销
+							this.phoneStateReceivers.push({
+								receiver: receiver,
+								main: maintest
+							});
+							
+							console.log(`📝 已注册电话状态监听器，当前总数: ${this.phoneStateReceivers.length}`);
+						} else {
+							console.log(`📝 电话状态监听器已存在，跳过注册（当前总数: ${this.phoneStateReceivers.length}）`);
+						}
 						
 					} catch (error) {
 						console.error('获取电话状态失败:', error);
@@ -1757,11 +1879,73 @@ import { userApi } from '@/api/user.js';
 					}
 				},
 				
+				// 注销所有电话状态广播接收器
+				unregisterAllPhoneStateReceivers() {
+					// #ifdef APP-PLUS
+					if (plus && plus.os.name === 'Android') {
+						console.log(`🧹 开始清理 ${this.phoneStateReceivers.length} 个电话状态监听器`);
+						
+						this.phoneStateReceivers.forEach((item, index) => {
+							try {
+								item.main.unregisterReceiver(item.receiver);
+								console.log(`✅ 已注销监听器 ${index + 1}`);
+							} catch (error) {
+								console.error(`❌ 注销监听器 ${index + 1} 失败:`, error);
+							}
+						});
+						
+						this.phoneStateReceivers = [];
+						console.log('✅ 所有电话状态监听器已清理');
+					}
+					// #endif
+				},
+				
+				// 清理所有活跃的通话记录定时器
+				cleanupActiveCallRecords() {
+					console.log(`🧹 开始清理 ${this.activeCallRecords.length} 个活跃通话记录`);
+					
+					this.activeCallRecords.forEach((callRecord, index) => {
+						try {
+							// 清理定时器
+							if (callRecord.statusTimer) {
+								clearInterval(callRecord.statusTimer);
+								console.log(`✅ 已清理通话记录 ${index + 1} 的状态定时器`);
+							}
+							if (callRecord.timeoutTimer) {
+								clearTimeout(callRecord.timeoutTimer);
+								console.log(`✅ 已清理通话记录 ${index + 1} 的超时定时器`);
+							}
+							
+							// 停止录音（如果还在录音中）
+							if (callRecord.nativeRecorder && callRecord.recordingStarted) {
+								this.stopCallRecording(callRecord);
+								console.log(`✅ 已停止通话记录 ${index + 1} 的录音`);
+							}
+						} catch (error) {
+							console.error(`❌ 清理通话记录 ${index + 1} 失败:`, error);
+						}
+					});
+					
+					this.activeCallRecords = [];
+					console.log('✅ 所有活跃通话记录已清理');
+				},
+				
+				// 从活跃通话记录列表中移除指定记录
+				removeFromActiveCallRecords(callRecord) {
+					const index = this.activeCallRecords.indexOf(callRecord);
+					if (index > -1) {
+						this.activeCallRecords.splice(index, 1);
+						console.log(`📝 已移除活跃通话记录，剩余: ${this.activeCallRecords.length}`);
+					}
+				},
+				
 			// 保存通话记录
 			async saveCallRecord(callRecord) {
 				try {
-					// 如果有录音文件，先上传
-					if (callRecord.callRecordingUrl) {
+					// 如果有录音文件且不是HTTP(S) URL，才需要上传
+					if (callRecord.callRecordingUrl && 
+					    !callRecord.callRecordingUrl.startsWith('http://') && 
+					    !callRecord.callRecordingUrl.startsWith('https://')) {
 						console.log('准备上传录音文件:', callRecord.callRecordingUrl);
 						const uploadedUrl = await this.uploadRecording(callRecord.callRecordingUrl);
 						if (uploadedUrl) {
@@ -1770,6 +1954,8 @@ import { userApi } from '@/api/user.js';
 						} else {
 							console.warn('录音上传失败，将保存本地路径');
 						}
+					} else if (callRecord.callRecordingUrl) {
+						console.log('录音URL已是HTTP地址，无需上传:', callRecord.callRecordingUrl);
 					}
 					
 					// 如果tags为空，默认设置为"已拨号"
@@ -1803,6 +1989,7 @@ import { userApi } from '@/api/user.js';
 					return new Promise((resolve, reject) => {
 						// 处理Android原生文件路径
 						let uploadPath = filePath;
+						let originalPath = filePath; // 保存原始路径用于删除
 						
 						// #ifdef APP-PLUS
 						if (plus.os.name === 'Android' && filePath) {
@@ -1828,18 +2015,22 @@ import { userApi } from '@/api/user.js';
 								if (uploadFileRes.statusCode === 200) {
 									const result = JSON.parse(uploadFileRes.data);
 									if (result.code === 200) {
-										// 从返回的 urls 中获取第一个 URL（urls在根级别）
-										const urls = result.urls;
-										if (urls) {
-											// urls 可能是单个URL字符串或逗号分隔的多个URL
-											const urlArray = urls.split(',');
-											const uploadedUrl = urlArray[0];
-											console.log('录音上传成功，URL:', uploadedUrl);
-											resolve(uploadedUrl);
-										} else {
-											console.error('上传响应中没有urls字段');
-											resolve(null);
-										}
+							// 从返回的 urls 中获取第一个 URL（urls在根级别）
+							const urls = result.urls;
+							if (urls) {
+								// urls 可能是单个URL字符串或逗号分隔的多个URL
+								const urlArray = urls.split(',');
+								const uploadedUrl = urlArray[0];
+								console.log('✅ 录音上传成功，URL:', uploadedUrl);
+								
+								// ✅ 上传成功后删除本地文件（只删除应用自己创建的文件）
+								this.deleteLocalRecordingFile(originalPath);
+								
+								resolve(uploadedUrl);
+							} else {
+								console.error('上传响应中没有urls字段');
+								resolve(null);
+							}
 									} else {
 										console.error('上传失败:', result.msg);
 										resolve(null);
@@ -1858,6 +2049,121 @@ import { userApi } from '@/api/user.js';
 				} catch (error) {
 					console.error('上传录音出错:', error);
 					return null;
+				}
+			},
+			
+			// 删除本地录音文件
+			deleteLocalRecordingFile(filePath) {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android' && filePath) {
+						// 去掉 file:// 前缀（如果有）
+						let cleanPath = filePath;
+						if (filePath.startsWith('file://')) {
+							cleanPath = filePath.substring(7);
+						}
+						
+						// 只删除应用自己创建的录音文件（在应用私有目录下）
+						// 不删除系统录音文件（如 /storage/emulated/0/Music/ 等公共目录）
+						const appPrivateDir = '/data/user/0/io.dcloud.HBuilder/files/recordings/';
+						
+						if (cleanPath.startsWith(appPrivateDir)) {
+							console.log('🗂️ 检测到应用自创建的录音文件，尝试删除');
+							
+							const File = plus.android.importClass('java.io.File');
+							const file = new File(cleanPath);
+							
+							if (file.exists()) {
+								const fileSize = file.length();
+								const fileSizeKB = (fileSize / 1024).toFixed(2);
+								const deleted = file.delete();
+								
+								if (deleted) {
+									console.log(`✅ 已删除应用录音文件: ${cleanPath} (大小: ${fileSizeKB}KB)`);
+								} else {
+									console.warn(`⚠️ 删除应用录音文件失败: ${cleanPath}`);
+								}
+							} else {
+								console.log(`📝 应用录音文件不存在: ${cleanPath}`);
+							}
+						} else {
+							console.log(`📝 系统录音文件不删除: ${cleanPath}`);
+						}
+					}
+					// #endif
+				} catch (error) {
+					console.error('删除本地录音文件失败:', error);
+				}
+			},
+			
+			// 清理旧录音文件（启动时调用）
+			cleanupOldRecordingFiles() {
+				try {
+					// #ifdef APP-PLUS
+					if (plus.os.name === 'Android') {
+						console.log('🧹 开始清理旧录音文件...');
+						
+						const main = plus.android.runtimeMainActivity();
+						const File = plus.android.importClass('java.io.File');
+						
+						// 获取录音目录
+						const filesDir = main.getFilesDir();
+						const recordingsDir = new File(filesDir, 'recordings');
+						
+						if (!recordingsDir.exists()) {
+							console.log('📝 录音目录不存在，无需清理');
+							return;
+						}
+						
+						// 获取目录中的所有文件
+						const files = recordingsDir.listFiles();
+						
+						if (!files || files.length === 0) {
+							console.log('📝 录音目录为空，无需清理');
+							return;
+						}
+						
+						let totalDeleted = 0;
+						let totalSize = 0;
+						
+						// 遍历并删除所有 .m4a 文件
+						for (let i = 0; i < files.length; i++) {
+							try {
+								const file = files[i];
+								const fileName = file.getName();
+								
+								// 只删除录音文件（call_*.m4a）
+								if (fileName.startsWith('call_') && fileName.endsWith('.m4a')) {
+									const fileSize = file.length();
+									const deleted = file.delete();
+									
+									if (deleted) {
+										totalDeleted++;
+										totalSize += fileSize;
+										console.log(`✅ 已删除: ${fileName} (${(fileSize / 1024).toFixed(2)}KB)`);
+									} else {
+										console.warn(`⚠️ 删除失败: ${fileName}`);
+									}
+								}
+							} catch (e) {
+								console.error('删除单个文件失败:', e);
+							}
+						}
+						
+						const totalSizeMB = (totalSize / 1024 / 1024).toFixed(2);
+						console.log(`✅ 清理完成！共删除 ${totalDeleted} 个录音文件，释放 ${totalSizeMB}MB 空间`);
+						
+						if (totalDeleted > 0) {
+							uni.showToast({
+								title: `已清理 ${totalDeleted} 个旧录音文件 (${totalSizeMB}MB)`,
+								icon: 'success',
+								duration: 2000
+							});
+						}
+					}
+					// #endif
+				} catch (error) {
+					console.error('清理旧录音文件失败:', error);
 				}
 			},
 				
@@ -2713,6 +3019,10 @@ import { userApi } from '@/api/user.js';
 						// 无论有无客户ID，都更新通话记录中的标签
 						if (this.currentCallRecord) {
 							this.currentCallRecord.tags = '已拨号';
+							
+							// 保存通话记录（跳过标签）
+							console.log('保存通话记录（跳过标签）: 已拨号');
+							await this.saveCallRecord(this.currentCallRecord);
 						}
 					}
 				} catch (error) {
@@ -2721,9 +3031,11 @@ import { userApi } from '@/api/user.js';
 					this.tagSelectorVisible = false;
 					this.selectedTag = '';
 					this.currentCustomer = null;
+					this.currentCallRecord = null;
 					
 					// 执行下一个拨号
 					if (this.pendingCallNext) {
+						console.log('执行下一个拨号回调（跳过标签）');
 						this.pendingCallNext();
 						this.pendingCallNext = null;
 					}
@@ -2799,15 +3111,21 @@ import { userApi } from '@/api/user.js';
 						if (this.currentCallRecord) {
 							this.currentCallRecord.tags = this.selectedTag;
 							console.log('通话记录标签已更新:', this.selectedTag);
+							
+							// 保存通话记录（带标签）
+							console.log('保存通话记录（带标签）:', this.selectedTag);
+							await this.saveCallRecord(this.currentCallRecord);
 						}
 						
 						// 关闭弹窗
 						this.tagSelectorVisible = false;
 						this.selectedTag = '';
 						this.currentCustomer = null;
+						this.currentCallRecord = null;
 						
 						// 执行下一个拨号
 						if (this.pendingCallNext) {
+							console.log('执行下一个拨号回调');
 							this.pendingCallNext();
 							this.pendingCallNext = null;
 						}
@@ -2867,9 +3185,9 @@ import { userApi } from '@/api/user.js';
 			}
 			
 			try {
-				console.log('🔍 正在检查一键请求...');
+				// console.log('🔍 正在检查一键请求...');
 				const response = await getPendingRequests();
-				console.log('📥 API响应:', response);
+				// console.log('📥 API响应:', response);
 				const requests = response.data || [];
 				
 				if (requests.length > 0) {
@@ -2878,7 +3196,7 @@ import { userApi } from '@/api/user.js';
 					// 处理第一个请求
 					await this.processInstantRequest(requests[0]);
 				} else {
-					console.log('📭 暂无待处理的一键请求');
+					// console.log('📭 暂无待处理的一键请求');
 				}
 			} catch (error) {
 				console.error('❌ 检查一键请求失败:', error);
@@ -2948,7 +3266,7 @@ import { userApi } from '@/api/user.js';
 			
 	// 处理一键拨号请求
 	async handleInstantCallRequest(request) {
-		return new Promise((resolve, reject) => {
+		return new Promise(async (resolve, reject) => {
 			console.log('📞 接收到拨号请求，准备拨打:', request.phone);
 			console.log('👤 关联客户信息: ID=', request.customerId, ', 姓名=', request.customerName);
 			
@@ -2982,7 +3300,7 @@ import { userApi } from '@/api/user.js';
 			console.log('🚀 开始拨打电话...');
 			
 			// 使用与批量拨打相同的方法，包含录音和通话记录功能
-			this.makePhoneCallWithRecording(customer, null, () => {
+			await this.makePhoneCallWithRecording(customer, null, () => {
 				// 通话结束回调
 				console.log('✅ 一键拨号通话结束');
 				resolve();
@@ -3161,12 +3479,12 @@ import { userApi } from '@/api/user.js';
 				// 搜索系统录音文件
 				async searchCallRecordingFile(callRecord) {
 					try {
-						console.log('🔍 开始搜索系统录音文件...');
-						console.log('通话信息:', {
-							phone: callRecord.phone,
-							startTime: new Date(callRecord.callStartTime).toLocaleString(),
-							endTime: callRecord.callEndTime ? new Date(callRecord.callEndTime).toLocaleString() : '未知',
-							duration: callRecord.callDuration + '秒'
+						console.log('🔍 ========== 开始搜索系统录音文件 ==========');
+						console.log('📱 通话信息:', {
+							号码: callRecord.phone,
+							开始时间: new Date(callRecord.callStartTime).toLocaleString(),
+							结束时间: callRecord.callEndTime ? new Date(callRecord.callEndTime).toLocaleString() : '未知',
+							通话时长: callRecord.callDuration + '秒'
 						});
 						
 						// 先请求存储权限
@@ -3273,9 +3591,9 @@ import { userApi } from '@/api/user.js';
 								MediaStore.Audio.Media.MIME_TYPE  // 文件类型
 							];
 							
-							// 查询条件：文件添加时间在通话开始前30秒到通话结束后60秒之间
-							const startTimeSec = Math.floor((callRecord.callStartTime - 30000) / 1000);
-							const endTimeSec = Math.floor(((callRecord.callEndTime || Date.now()) + 60000) / 1000);
+							// 查询条件：文件添加时间在通话开始前60秒到通话结束后120秒之间（华为手机需要更长时间）
+							const startTimeSec = Math.floor((callRecord.callStartTime - 60000) / 1000);
+							const endTimeSec = Math.floor(((callRecord.callEndTime || Date.now()) + 120000) / 1000);
 							
 							const selection = MediaStore.Audio.Media.DATE_ADDED + ' >= ? AND ' + 
 											  MediaStore.Audio.Media.DATE_ADDED + ' <= ?';
@@ -3343,8 +3661,19 @@ import { userApi } from '@/api/user.js';
 							
 							console.log(`📁 找到 ${candidateFiles.length} 个候选录音文件`);
 							
+							// 打印前5个候选文件的详细信息
+							if (candidateFiles.length > 0) {
+								console.log('📋 候选文件列表:');
+								candidateFiles.slice(0, 5).forEach((file, index) => {
+									console.log(`  ${index + 1}. ${file.name}`);
+									console.log(`     大小: ${(file.size / 1024).toFixed(2)}KB, 时长: ${file.duration}秒`);
+									console.log(`     创建时间: ${new Date(file.dateAdded * 1000).toLocaleString()}`);
+								});
+							}
+							
 							// 如果没有找到任何文件
 							if (candidateFiles.length === 0) {
+								console.log('❌ 未找到任何候选文件');
 								return null;
 							}
 							
@@ -3375,7 +3704,12 @@ import { userApi } from '@/api/user.js';
 						// 1. 文件名包含电话号码（最高优先级）+50分
 						const phoneNumber = callRecord.phone;
 						const last4Digits = phoneNumber.slice(-4);
-						if (file.name.includes(phoneNumber) || file.name.includes(last4Digits)) {
+						// 华为手机录音文件名中电话号码可能有空格，需要去除空格后再匹配
+						const fileNameNoSpace = file.name.replace(/\s+/g, '');
+						const filePathNoSpace = file.path.replace(/\s+/g, '');
+						
+						if (fileNameNoSpace.includes(phoneNumber) || fileNameNoSpace.includes(last4Digits) ||
+						    filePathNoSpace.includes(phoneNumber) || filePathNoSpace.includes(last4Digits)) {
 							score += 50;
 							console.log(`  ✓ 文件名包含号码: ${file.name} (+50分)`);
 						}
@@ -3387,30 +3721,42 @@ import { userApi } from '@/api/user.js';
 							console.log(`  ✓ 路径包含通话关键词: ${file.path} (+30分)`);
 						}
 						
-						// 3. 录音时长匹配（误差在10秒内）+40分
+						// 3. 录音时长匹配（提高权重，因为有些文件名无号码）
 						if (callRecord.callDuration > 0 && file.duration > 0) {
 							const durationDiff = Math.abs(file.duration - callRecord.callDuration);
-							if (durationDiff <= 10) {
-								score += 40;
-								console.log(`  ✓ 时长匹配: 文件${file.duration}秒 vs 通话${callRecord.callDuration}秒 (+40分)`);
+							if (durationDiff <= 5) {
+								score += 60; // 提高分数
+								console.log(`  ✓✓ 时长精确匹配: 文件${file.duration}秒 vs 通话${callRecord.callDuration}秒 (+60分)`);
+							} else if (durationDiff <= 10) {
+								score += 45;
+								console.log(`  ✓ 时长匹配: 文件${file.duration}秒 vs 通话${callRecord.callDuration}秒 (+45分)`);
+							} else if (durationDiff <= 20) {
+								score += 25;
+								console.log(`  ~ 时长接近: 相差${durationDiff}秒 (+25分)`);
 							} else if (durationDiff <= 30) {
-								score += 20;
-								console.log(`  ~ 时长接近: 相差${durationDiff}秒 (+20分)`);
+								score += 10;
+								console.log(`  ~ 时长较接近: 相差${durationDiff}秒 (+10分)`);
 							}
 						}
 						
-						// 4. 文件创建时间越接近通话开始时间，分数越高（最多+30分）
+						// 4. 文件创建时间越接近通话开始时间，分数越高（提高权重）
 						const callStartSec = Math.floor(callRecord.callStartTime / 1000);
 						const timeDiff = Math.abs(file.dateAdded - callStartSec);
-						if (timeDiff <= 10) {
-							score += 30;
-							console.log(`  ✓ 时间非常接近: 相差${timeDiff}秒 (+30分)`);
+						if (timeDiff <= 5) {
+							score += 50; // 提高分数
+							console.log(`  ✓✓ 时间精确匹配: 相差${timeDiff}秒 (+50分)`);
+						} else if (timeDiff <= 10) {
+							score += 35;
+							console.log(`  ✓ 时间非常接近: 相差${timeDiff}秒 (+35分)`);
 						} else if (timeDiff <= 30) {
-							score += 20;
-							console.log(`  ~ 时间接近: 相差${timeDiff}秒 (+20分)`);
+							score += 25;
+							console.log(`  ~ 时间接近: 相差${timeDiff}秒 (+25分)`);
 						} else if (timeDiff <= 60) {
-							score += 10;
-							console.log(`  ~ 时间较接近: 相差${timeDiff}秒 (+10分)`);
+							score += 15;
+							console.log(`  ~ 时间较接近: 相差${timeDiff}秒 (+15分)`);
+						} else if (timeDiff <= 90) {
+							score += 5;
+							console.log(`  ~ 时间勉强接近: 相差${timeDiff}秒 (+5分)`);
 						}
 						
 						// 5. 文件大小合理（大于10KB）+10分
@@ -3428,13 +3774,29 @@ import { userApi } from '@/api/user.js';
 					
 					const bestMatch = scoredFiles[0];
 					
-					// 如果最高分数太低（< 40分），认为没有找到合适的文件
-					if (bestMatch.score < 40) {
+					console.log('📊 ========== 所有候选文件分数 ==========');
+					scoredFiles.slice(0, 10).forEach((file, index) => {
+						console.log(`  ${index + 1}. ${file.name}`);
+						console.log(`     分数: ${file.score}, 大小: ${(file.size / 1024).toFixed(2)}KB, 时长: ${file.duration}秒`);
+						console.log(`     路径: ${file.path}`);
+					});
+					
+					// 如果最高分数太低（< 20分），认为没有找到合适的文件
+					// 华为手机MD5文件名的录音只能靠时间+时长匹配（最多110分）
+					// 所以阈值设为20分（至少时间或时长有一个较接近）
+					if (bestMatch.score < 20) {
 						console.warn('⚠️ 最佳匹配分数太低，可能不是通话录音');
+						console.warn(`   最佳候选: ${bestMatch.name}, 分数: ${bestMatch.score}`);
 						return null;
 					}
 					
-					console.log(`✅ 最佳匹配: ${bestMatch.name} (分数: ${bestMatch.score})`);
+					console.log(`✅ ========== 最佳匹配 ==========`);
+					console.log(`   文件名: ${bestMatch.name}`);
+					console.log(`   分数: ${bestMatch.score}`);
+					console.log(`   大小: ${(bestMatch.size / 1024).toFixed(2)}KB`);
+					console.log(`   时长: ${bestMatch.duration}秒`);
+					console.log(`   路径: ${bestMatch.path}`);
+					console.log(`=========================================`);
 					
 					return bestMatch;
 				},

@@ -1,9 +1,9 @@
 {
-    "name" : "外呼",
+    "name" : "手机智拨号",
     "appid" : "__UNI__A05709D",
     "description" : "",
-    "versionName" : "1.1.0",
-    "versionCode" : 110,
+    "versionName" : "1.1.2",
+    "versionCode" : 112,
     "transformPx" : false,
     /* 5+App特有相关 */
     "app-plus" : {

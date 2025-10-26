@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import com.ruoyi.system.domain.SmsRecord;
 import com.ruoyi.system.domain.vo.SmsStatisticsVO;
+import com.ruoyi.system.domain.vo.UserSmsStatisticsVO;
 
 /**
  * 短信记录Mapper接口
@@ -68,4 +69,28 @@ public interface SmsRecordMapper
      * @return 统计数据
      */
     public SmsStatisticsVO selectSmsStatistics(Map<String, Object> params);
+
+    /**
+     * 查询公司聚合统计（某子管理员下的各个公司的总统计）
+     * 
+     * @param params 查询参数（subAdminUserId, startTime, endTime等）
+     * @return 公司聚合统计列表
+     */
+    public List<UserSmsStatisticsVO> selectCompanyAggregateStatistics(Map<String, Object> params);
+
+    /**
+     * 查询部门聚合统计（某公司下的各个部门的总统计，包括直属业务员）
+     * 
+     * @param params 查询参数（companyUserId, startTime, endTime等）
+     * @return 部门聚合统计列表
+     */
+    public List<UserSmsStatisticsVO> selectDepartmentAggregateStatistics(Map<String, Object> params);
+
+    /**
+     * 查询个人统计（某部门下的各个业务员）
+     * 
+     * @param params 查询参数（parentUserId或companyUserId或userIds, startTime, endTime等）
+     * @return 业务员个人统计列表
+     */
+    public List<UserSmsStatisticsVO> selectPersonStatistics(Map<String, Object> params);
 }

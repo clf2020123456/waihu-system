@@ -25,9 +25,14 @@ const callRecordApi = {
 		return put('/system/callRecord', data);
 	},
 	
-	// 删除通话记录
+	// 删除通话记录（管理端）
 	deleteCallRecord(ids) {
 		return del(`/system/callRecord/${ids.join(',')}`);
+	},
+	
+	// 删除自己的通话记录（移动端专用）
+	deleteMyCallRecord(ids) {
+		return del(`/system/callRecord/myRecord/${ids.join(',')}`);
 	},
 	
 	// 导出通话记录
@@ -35,8 +40,13 @@ const callRecordApi = {
 		return post('/system/callRecord/export', params);
 	},
 	
-	// 获取通话统计数据（当前用户）
+	// 获取通话统计数据（当前用户个人，移动端专用 - 强制只查询自己的数据）
 	getCallStatistics(params = {}) {
+		return get('/system/callRecord/myStatistics', params);
+	},
+	
+	// 获取通话统计数据（管理端，支持查看下属数据）
+	getCallStatisticsWithPermission(params = {}) {
 		return get('/system/callRecord/statistics', params);
 	}
 };

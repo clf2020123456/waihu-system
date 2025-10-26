@@ -9,7 +9,7 @@
 				<view class="login-icon">
 					<text class="icon">👤</text>
 				</view>
-				<text class="welcome-text">欢迎使用外呼系统</text>
+				<text class="welcome-text">欢迎使用手机智拨号系统</text>
 				<text class="prompt-text">请先登录以查看个人信息和工作统计</text>
 				<button @click="goToLogin" class="login-btn">立即登录</button>
 			</view>

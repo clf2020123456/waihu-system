@@ -113,8 +113,58 @@ public class CustomerController extends BaseController
     @PreAuthorize("@ss.hasPermi('system:customer:export')")
     @Log(title = "客户管理", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
-    public void export(HttpServletResponse response, Customer customer)
+    public void export(HttpServletResponse response,
+                      @RequestParam(required = false) String customerName,
+                      @RequestParam(required = false) String phone,
+                      @RequestParam(required = false) String batchNo,
+                      @RequestParam(required = false) String tags,
+                      @RequestParam(required = false) String smsStatus,
+                      @RequestParam(required = false) BigDecimal consumptionAmount,
+                      @RequestParam(required = false) Long userId,
+                      @RequestParam(required = false) Long groupUserId,
+                      @RequestParam(required = false) String orderByColumn,
+                      @RequestParam(required = false) String isAsc)
     {
+        // 创建Customer对象并设置查询条件
+        Customer customer = new Customer();
+        if (StringUtils.isNotEmpty(customerName)) {
+            customer.setCustomerName(customerName);
+        }
+        if (StringUtils.isNotEmpty(phone)) {
+            customer.setPhone(phone);
+        }
+        if (StringUtils.isNotEmpty(batchNo)) {
+            customer.setBatchNo(batchNo);
+        }
+        if (StringUtils.isNotEmpty(smsStatus)) {
+            customer.setSmsStatus(smsStatus);
+        }
+        customer.setConsumptionAmount(consumptionAmount);
+
+        // 处理tags参数
+        if (StringUtils.isNotEmpty(tags)) {
+            customer.setTags(tags);
+        }
+
+        // 设置userId筛选条件
+        if (userId != null) {
+            customer.setUserId(userId);
+        }
+
+        // 设置排序参数
+        if (StringUtils.isNotEmpty(orderByColumn) && StringUtils.isNotEmpty(isAsc)) {
+            String orderBy = com.ruoyi.common.utils.StringUtils.toUnderScoreCase(orderByColumn) + " " + isAsc;
+            customer.getParams().put("orderBy", orderBy);
+        }
+
+        // 数据权限控制
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+
+        if (!isAdmin) {
+            customer = customerService.applyDataPermission(customer, currentUserId, userId);
+        }
+
         List<Customer> list = customerService.selectCustomerList(customer);
         ExcelUtil<Customer> util = new ExcelUtil<Customer>(Customer.class);
         util.exportExcel(response, list, "客户数据");
@@ -159,65 +209,101 @@ public class CustomerController extends BaseController
             // 批量插入客户数据
             int successNum = 0;
             int skipNum = 0;
-            for (Customer customer : customerList)
+            int errorNum = 0;
+            StringBuilder errorMsg = new StringBuilder();
+
+            for (int i = 0; i < customerList.size(); i++)
             {
-                // 检查必填字段
-                if (StringUtils.isNotEmpty(customer.getCustomerName()) && StringUtils.isNotEmpty(customer.getPhone()))
+                Customer customer = customerList.get(i);
+                int rowNum = i + 2; // Excel行号从2开始（第1行是标题）
+
+                // 检查必填字段：批次号、客户名称、手机号
+                StringBuilder rowError = new StringBuilder();
+                if (StringUtils.isEmpty(customer.getBatchNo()))
                 {
-                    // 获取当前客户的姓名和批次号
-                    String customerName = customer.getCustomerName();
-                    String batchNo = customer.getBatchNo();
+                    rowError.append("批次号不能为空；");
+                }
+                if (StringUtils.isEmpty(customer.getCustomerName()))
+                {
+                    rowError.append("客户名称不能为空；");
+                }
+                if (StringUtils.isEmpty(customer.getPhone()))
+                {
+                    rowError.append("手机号不能为空；");
+                }
 
-                    // 查询数据库中是否存在相同姓名和批次号的客户，并且标签不等于"未拨号"
-                    boolean exists = false;
-                    if (StringUtils.isNotEmpty(customerName) && StringUtils.isNotEmpty(batchNo))
+                // 如果有必填字段为空，记录错误
+                if (rowError.length() > 0)
+                {
+                    errorNum++;
+                    errorMsg.append("第").append(rowNum).append("行：").append(rowError.toString()).append(" ");
+                    continue;
+                }
+
+                // 获取当前客户的姓名和批次号
+                String customerName = customer.getCustomerName();
+                String batchNo = customer.getBatchNo();
+
+                // 查询数据库中是否存在相同姓名和批次号的客户，并且标签不等于"未拨号"
+                boolean exists = false;
+                Customer searchCondition = new Customer();
+                searchCondition.setCustomerName(customerName);
+                searchCondition.setBatchNo(batchNo);
+                searchCondition.setUserId(currentUserId);
+                searchCondition.setPhone(customer.getPhone());
+                List<Customer> existingCustomers = customerService.selectCustomerList(searchCondition);
+
+                // 检查是否存在相同姓名和批次号的客户
+                if (!existingCustomers.isEmpty())
+                {
+                    exists = true;
+                    // 检查标签是否不等于"未拨号"
+                    for (Customer existingCustomer : existingCustomers)
                     {
-                        Customer searchCondition = new Customer();
-                        searchCondition.setCustomerName(customerName);
-                        searchCondition.setBatchNo(batchNo);
-                        searchCondition.setUserId(currentUserId);
-                        List<Customer> existingCustomers = customerService.selectCustomerList(searchCondition);
-
-                        // 检查是否存在相同姓名和批次号的客户
-                        if (!existingCustomers.isEmpty())
+                        String existingTags = existingCustomer.getTags();
+                        if (StringUtils.isEmpty(existingTags) || !existingTags.contains("未拨号"))
                         {
-                            exists = true;
-                            // 检查标签是否不等于"未拨号"
-                            for (Customer existingCustomer : existingCustomers)
-                            {
-                                String existingTags = existingCustomer.getTags();
-                                if (StringUtils.isEmpty(existingTags) || !existingTags.contains("未拨号"))
-                                {
-                                    // 如果存在相同姓名和批次号但标签不等于"未拨号"的客户，则不跳过
-                                    exists = false;
-                                    break;
-                                }
-                            }
+                            // 如果存在相同姓名和批次号但标签不等于"未拨号"的客户，则不跳过
+                            exists = false;
+                            break;
                         }
                     }
+                }
 
-                    if (exists)
-                    {
-                        // 存在相同姓名和批次号且标签等于"未拨号"的客户，跳过
-                        skipNum++;
-                    }
-                    else
-                    {
-                        // 设置所属用户为当前登录用户
-                        customer.setUserId(currentUserId);
+                if (exists)
+                {
+                    // 存在相同姓名和批次号且标签等于"未拨号"的客户，跳过
+                    skipNum++;
+                }
+                else
+                {
+                    // 设置所属用户为当前登录用户
+                    customer.setUserId(currentUserId);
 
-                        // 设置所属集团用户（公司管理员）
-                        Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
-                        customer.setGroupUserId(groupUserId);
+                    // 设置所属集团用户（公司管理员）
+                    Long groupUserId = customerService.getGroupUserIdForCurrentUser(currentUserId);
+                    customer.setGroupUserId(groupUserId);
 
-                        // 不存在相同姓名和批次号的客户，或者存在但标签不等于"未拨号"，新增客户
-                        customerService.insertCustomer(customer);
-                        successNum++;
-                    }
+                    // 不存在相同姓名和批次号的客户，或者存在但标签不等于"未拨号"，新增客户
+                    customerService.insertCustomer(customer);
+                    successNum++;
                 }
             }
 
-            return AjaxResult.success("导入成功，共导入" + successNum + "条有效数据，跳过" + skipNum + "条数据");
+            // 构建返回消息
+            StringBuilder resultMsg = new StringBuilder();
+            resultMsg.append("导入完成！成功导入").append(successNum).append("条数据");
+            if (skipNum > 0)
+            {
+                resultMsg.append("，跳过").append(skipNum).append("条重复数据");
+            }
+            if (errorNum > 0)
+            {
+                resultMsg.append("，").append(errorNum).append("条数据导入失败。失败原因：").append(errorMsg.toString());
+                return AjaxResult.warn(resultMsg.toString());
+            }
+
+            return AjaxResult.success(resultMsg.toString());
         }
         catch (Exception e)
         {

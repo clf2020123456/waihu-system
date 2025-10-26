@@ -9,21 +9,26 @@
 			</view>
 			<view v-else class="call-list">
 				<view v-for="record in callRecords" :key="record.id" class="call-item">
-					<view class="call-header">
-						<text class="customer-name">{{ record.customerName || '未知客户' }}</text>
-						<text class="call-time">{{ formatTime(record.callTime) }}</text>
-					</view>
-					<view class="call-info">
-						<text class="phone-number">{{ record.phone }}</text>
-						<view class="call-status" :class="getStatusClass(record.callStatus)">
-							<text>{{ record.tags }}</text>
+					<view class="call-content">
+						<view class="call-header">
+							<text class="customer-name">{{ record.customerName || '未知客户' }}</text>
+							<text class="call-time">{{ formatTime(record.callTime) }}</text>
+						</view>
+						<view class="call-info">
+							<text class="phone-number">{{ record.phone }}</text>
+							<view class="call-status" :class="getStatusClass(record.callStatus)">
+								<text>{{ record.tags }}</text>
+							</view>
+						</view>
+						<view v-if="record.callDuration" class="call-footer">
+							<text class="duration">通话时长：{{ formatDuration(record.callDuration) }}</text>
+							<!-- <text v-if="record.callRecordingUrl" class="recording" @click="playRecording(record.callRecordingUrl, record.id)">
+								{{ currentPlayingId === record.id ? '⏸ 暂停' : '🎵 播放录音' }}
+							</text> -->
 						</view>
 					</view>
-					<view v-if="record.callDuration" class="call-footer">
-						<text class="duration">通话时长：{{ formatDuration(record.callDuration) }}</text>
-						<!-- <text v-if="record.callRecordingUrl" class="recording" @click="playRecording(record.callRecordingUrl, record.id)">
-							{{ currentPlayingId === record.id ? '⏸ 暂停' : '🎵 播放录音' }}
-						</text> -->
+					<view class="call-actions">
+						<button class="delete-btn" @click="handleDelete(record.id)">删除</button>
 					</view>
 				</view>
 			</view>
@@ -253,6 +258,30 @@
 		// 跳转到指定页码
 		jumpToPage() {
 			this.loadCallRecords();
+		},
+		
+		// 删除通话记录
+		handleDelete(recordId) {
+			uni.showModal({
+				title: '确认删除',
+				content: '确定要删除这条通话记录吗？',
+				success: async (res) => {
+					if (res.confirm) {
+						try {
+							await callRecordApi.deleteMyCallRecord([recordId]);
+							uni.showToast({
+								title: '删除成功',
+								icon: 'success'
+							});
+							// 删除成功后刷新列表
+							this.loadCallRecords();
+						} catch (error) {
+							console.error('删除通话记录失败:', error);
+							// 错误处理已在request.js中处理
+						}
+					}
+				}
+			});
 		}
 	}
 }
@@ -297,12 +326,41 @@
 	}
 	
 	.call-item {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
 		padding: 30rpx;
 		border-bottom: 1rpx solid #f0f0f0;
 	}
 	
 	.call-item:last-child {
 		border-bottom: none;
+	}
+	
+	.call-content {
+		flex: 1;
+		min-width: 0;
+	}
+	
+	.call-actions {
+		margin-left: 20rpx;
+		flex-shrink: 0;
+	}
+	
+	.delete-btn {
+		padding: 0 24rpx;
+		height: 56rpx;
+		line-height: 56rpx;
+		font-size: 24rpx;
+		color: #fff;
+		background-color: #ff4d4f;
+		border: none;
+		border-radius: 8rpx;
+		transition: background-color 0.3s;
+	}
+	
+	.delete-btn:active {
+		background-color: #d93026;
 	}
 	
 	.call-header {

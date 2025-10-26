@@ -67,6 +67,27 @@ public class CallRecordController extends BaseController
     }
 
     /**
+     * 删除当前登录用户的通话记录（移动端专用）
+     */
+    @Log(title = "通话记录", businessType = BusinessType.DELETE)
+    @DeleteMapping("/myRecord/{ids:[\\d,]+}")
+    public AjaxResult removeMyRecord(@PathVariable Long[] ids)
+    {
+        // 只能删除当前登录用户的通话记录
+        Long currentUserId = SecurityUtils.getUserId();
+        
+        // 验证所有记录是否属于当前用户
+        for (Long id : ids) {
+            CallRecord record = callRecordService.selectCallRecordById(id);
+            if (record == null || !currentUserId.equals(record.getUserId())) {
+                return error("无权删除该通话记录");
+            }
+        }
+        
+        return toAjax(callRecordService.deleteCallRecordByIds(ids));
+    }
+
+    /**
      * 查询通话记录列表
      */
     @PreAuthorize("@ss.hasPermi('system:callRecord:list')")
@@ -174,7 +195,32 @@ public class CallRecordController extends BaseController
     }
 
     /**
-     * 获取通话统计数据
+     * 获取当前用户个人通话统计数据（移动端专用）
+     * 无论用户角色如何，只统计当前登录用户自己的数据
+     */
+    @GetMapping("/myStatistics")
+    public AjaxResult getMyStatistics(
+            @RequestParam(required = false) String startTime,
+            @RequestParam(required = false) String endTime,
+            @RequestParam(required = false) Long taskId,
+            @RequestParam(required = false) String batchNo)
+    {
+        Map<String, Object> params = new HashMap<>();
+        params.put("startTime", startTime);
+        params.put("endTime", endTime);
+        params.put("taskId", taskId);
+        params.put("batchNo", batchNo);
+
+        // 强制只查询当前登录用户的数据，不受角色影响
+        Long currentUserId = SecurityUtils.getUserId();
+        params.put("dataPermissionUserId", currentUserId);
+
+        CallStatisticsVO statistics = callRecordService.selectCallStatistics(params);
+        return success(statistics);
+    }
+
+    /**
+     * 获取通话统计数据（管理端，支持按角色查看下属数据）
      */
     @GetMapping("/statistics")
     public AjaxResult getStatistics(
@@ -202,7 +248,17 @@ public class CallRecordController extends BaseController
         } else {
             // 超级管理员可以根据筛选条件查看数据
             if (companyUserId != null) {
-                params.put("dataPermissionGroupUserId", companyUserId);
+                // 查询该公司下所有用户
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(companyUserId);
+                List<SysUser> companyUsers = userMapper.selectUserList(queryUser);
+                
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(companyUserId); // 加入公司管理员自己
+                for (SysUser user : companyUsers) {
+                    userIds.add(user.getUserId());
+                }
+                params.put("dataPermissionUserIds", userIds);
             } else if (ministerUserId != null) {
                 // 查询部长和其下属业务员
                 params = callRecordService.getMinisterAndSubordinatesIds(params, ministerUserId);
@@ -371,6 +427,201 @@ public class CallRecordController extends BaseController
         startPage();
         List<UserCallStatisticsVO> list = callRecordService.selectUserCallStatisticsList(params);
         return getDataTable(list);
+    }
+
+    /**
+     * 获取用户通话统计列表（树形聚合展示）
+     * nodeType: 节点类型 - null(初始)/company(公司聚合)/department(部门聚合)/person(个人)
+     * nodeId: 节点ID - 用于懒加载时指定父节点
+     */
+    @GetMapping("/userStatisticsTree")
+    public TableDataInfo getUserStatisticsTree(
+            @RequestParam(value = "nodeType", required = false) String nodeType,
+            @RequestParam(value = "nodeId", required = false) Long nodeId,
+            @RequestParam(value = "subAdminUserId", required = false) Long subAdminUserId,
+            @RequestParam(value = "companyUserId", required = false) Long companyUserId,
+            @RequestParam(value = "ministerUserId", required = false) Long ministerUserId,
+            @RequestParam(value = "salesmanUserId", required = false) Long salesmanUserId,
+            @RequestParam(value = "startTime", required = false) String startTime,
+            @RequestParam(value = "endTime", required = false) String endTime)
+    {
+        Map<String, Object> params = new HashMap<>();
+        params.put("startTime", startTime);
+        params.put("endTime", endTime);
+
+        // 数据权限控制
+        Long currentUserId = SecurityUtils.getUserId();
+        boolean isAdmin = SecurityUtils.isAdmin(currentUserId);
+        SysUser currentUser = userMapper.selectUserById(currentUserId);
+        List<com.ruoyi.common.core.domain.entity.SysRole> roles = currentUser.getRoles();
+        boolean isSubAdmin = roles.stream().anyMatch(role -> role.getRoleId() == 103L);
+        boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
+        boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
+
+        List<UserCallStatisticsVO> list = new ArrayList<>();
+
+        // 根据nodeType判断查询类型
+        if (nodeType == null || nodeType.isEmpty()) {
+            // 初始加载：根据筛选条件或角色显示对应的聚合层级
+            
+            // 优先级：业务员 > 部长 > 公司管理员 > 子管理员 > 角色默认
+            if (salesmanUserId != null) {
+                // 筛选了业务员：只显示该业务员的个人数据
+                List<Long> userIds = new ArrayList<>();
+                userIds.add(salesmanUserId);
+                params.put("userIds", userIds);
+                list = callRecordService.selectPersonStatistics(params);
+            } else if (ministerUserId != null) {
+                // 筛选了部长：先显示部长自己的统计，再显示该部长下的各个业务员的个人数据
+                // 1. 获取部长自己的统计
+                Map<String, Object> ministerParams = new HashMap<>();
+                ministerParams.put("startTime", startTime);
+                ministerParams.put("endTime", endTime);
+                List<Long> ministerUserIds = new ArrayList<>();
+                ministerUserIds.add(ministerUserId);
+                ministerParams.put("userIds", ministerUserIds);
+                List<UserCallStatisticsVO> ministerStats = callRecordService.selectPersonStatistics(ministerParams);
+                
+                // 2. 获取部长下属业务员的统计
+                params.put("parentUserId", ministerUserId);
+                List<UserCallStatisticsVO> subordinateStats = callRecordService.selectPersonStatistics(params);
+                
+                // 3. 合并：部长自己的统计在前
+                list.addAll(ministerStats);
+                list.addAll(subordinateStats);
+            } else if (companyUserId != null) {
+                // 筛选了公司管理员：先显示公司管理员自己的统计，再显示该公司下的各个部门聚合数据
+                // 1. 获取公司管理员自己的统计
+                Map<String, Object> companyManagerParams = new HashMap<>();
+                companyManagerParams.put("startTime", startTime);
+                companyManagerParams.put("endTime", endTime);
+                List<Long> companyManagerUserIds = new ArrayList<>();
+                companyManagerUserIds.add(companyUserId);
+                companyManagerParams.put("userIds", companyManagerUserIds);
+                List<UserCallStatisticsVO> companyManagerStats = callRecordService.selectPersonStatistics(companyManagerParams);
+                
+                // 2. 获取公司下的部门聚合统计
+                params.put("companyUserId", companyUserId);
+                List<UserCallStatisticsVO> departmentStats = callRecordService.selectDepartmentAggregateStatistics(params);
+                
+                // 3. 合并：公司管理员自己的统计在前
+                list.addAll(companyManagerStats);
+                list.addAll(departmentStats);
+            } else if (subAdminUserId != null) {
+                // 筛选了子管理员：先显示子管理员自己的统计，再显示该子管理员下的各个公司聚合数据
+                // 1. 获取子管理员自己的统计
+                Map<String, Object> subAdminParams = new HashMap<>();
+                subAdminParams.put("startTime", startTime);
+                subAdminParams.put("endTime", endTime);
+                List<Long> subAdminUserIds = new ArrayList<>();
+                subAdminUserIds.add(subAdminUserId);
+                subAdminParams.put("userIds", subAdminUserIds);
+                List<UserCallStatisticsVO> subAdminStats = callRecordService.selectPersonStatistics(subAdminParams);
+                
+                // 2. 获取子管理员下的公司聚合统计
+                params.put("subAdminUserId", subAdminUserId);
+                List<UserCallStatisticsVO> companyStats = callRecordService.selectCompanyAggregateStatistics(params);
+                
+                // 3. 合并：子管理员自己的统计在前
+                list.addAll(subAdminStats);
+                list.addAll(companyStats);
+            } else {
+                // 没有筛选：根据角色显示默认层级
+                if (isAdmin) {
+                    // 超级管理员：显示所有公司的聚合数据
+                    list = callRecordService.selectCompanyAggregateStatistics(params);
+                } else if (isSubAdmin) {
+                    // 子管理员：先显示自己的统计，再显示管理的各个公司的聚合数据
+                    // 1. 获取子管理员自己的统计
+                    Map<String, Object> subAdminParams = new HashMap<>();
+                    subAdminParams.put("startTime", startTime);
+                    subAdminParams.put("endTime", endTime);
+                    List<Long> subAdminUserIds = new ArrayList<>();
+                    subAdminUserIds.add(currentUserId);
+                    subAdminParams.put("userIds", subAdminUserIds);
+                    List<UserCallStatisticsVO> subAdminStats = callRecordService.selectPersonStatistics(subAdminParams);
+                    
+                    // 2. 获取子管理员下的公司聚合统计
+                    params.put("subAdminUserId", currentUserId);
+                    List<UserCallStatisticsVO> companyStats = callRecordService.selectCompanyAggregateStatistics(params);
+                    
+                    // 3. 合并
+                    list.addAll(subAdminStats);
+                    list.addAll(companyStats);
+                } else if (isCompanyManager) {
+                    // 公司管理员：先显示自己的统计，再显示各个部门的聚合数据
+                    // 1. 获取公司管理员自己的统计
+                    Map<String, Object> companyManagerParams = new HashMap<>();
+                    companyManagerParams.put("startTime", startTime);
+                    companyManagerParams.put("endTime", endTime);
+                    List<Long> companyManagerUserIds = new ArrayList<>();
+                    companyManagerUserIds.add(currentUserId);
+                    companyManagerParams.put("userIds", companyManagerUserIds);
+                    List<UserCallStatisticsVO> companyManagerStats = callRecordService.selectPersonStatistics(companyManagerParams);
+                    
+                    // 2. 获取公司下的部门聚合统计
+                    params.put("companyUserId", currentUserId);
+                    List<UserCallStatisticsVO> departmentStats = callRecordService.selectDepartmentAggregateStatistics(params);
+                    
+                    // 3. 合并
+                    list.addAll(companyManagerStats);
+                    list.addAll(departmentStats);
+                } else if (isMinister) {
+                    // 部长：先显示自己的统计，再显示各个业务员的个人数据
+                    // 1. 获取部长自己的统计
+                    Map<String, Object> ministerParams = new HashMap<>();
+                    ministerParams.put("startTime", startTime);
+                    ministerParams.put("endTime", endTime);
+                    List<Long> ministerUserIds = new ArrayList<>();
+                    ministerUserIds.add(currentUserId);
+                    ministerParams.put("userIds", ministerUserIds);
+                    List<UserCallStatisticsVO> ministerStats = callRecordService.selectPersonStatistics(ministerParams);
+                    
+                    // 2. 获取部长下属业务员的统计
+                    params.put("parentUserId", currentUserId);
+                    List<UserCallStatisticsVO> subordinateStats = callRecordService.selectPersonStatistics(params);
+                    
+                    // 3. 合并
+                    list.addAll(ministerStats);
+                    list.addAll(subordinateStats);
+                } else {
+                    // 业务员：只显示自己的数据
+                    params.put("parentUserId", currentUserId);
+                    list = callRecordService.selectPersonStatistics(params);
+                }
+            }
+        } else if ("company".equals(nodeType)) {
+            // 懒加载：展开某个公司，先显示公司管理员自己的统计，再显示各个部门的聚合数据
+            // 1. 获取公司管理员自己的统计
+            Map<String, Object> companyManagerParams = new HashMap<>();
+            companyManagerParams.put("startTime", startTime);
+            companyManagerParams.put("endTime", endTime);
+            List<Long> companyManagerUserIds = new ArrayList<>();
+            companyManagerUserIds.add(nodeId);
+            companyManagerParams.put("userIds", companyManagerUserIds);
+            List<UserCallStatisticsVO> companyManagerStats = callRecordService.selectPersonStatistics(companyManagerParams);
+            
+            // 2. 获取公司下的部门聚合统计
+            params.put("companyUserId", nodeId);
+            List<UserCallStatisticsVO> departmentStats = callRecordService.selectDepartmentAggregateStatistics(params);
+            
+            // 3. 合并
+            list.addAll(companyManagerStats);
+            list.addAll(departmentStats);
+        } else if ("department".equals(nodeType)) {
+            // 懒加载：展开某个部门，只显示各个业务员的个人数据（不包含部长自己）
+            // 获取部长下属业务员的统计
+            params.put("parentUserId", nodeId);
+            List<UserCallStatisticsVO> subordinateStats = callRecordService.selectPersonStatistics(params);
+            
+            list.addAll(subordinateStats);
+        }
+        // person类型不需要懒加载（业务员是叶子节点）
+
+        TableDataInfo dataInfo = new TableDataInfo();
+        dataInfo.setRows(list);
+        dataInfo.setTotal(list.size());
+        return dataInfo;
     }
 
     /**

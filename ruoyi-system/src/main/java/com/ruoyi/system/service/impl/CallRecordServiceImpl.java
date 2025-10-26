@@ -75,7 +75,8 @@ public class CallRecordServiceImpl implements ICallRecordService
             }
         }
         if(StringUtils.isNotEmpty(callRecord.getCallRecordingUrl())){
-            callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://localhost:8085","http://xcx.longkangjk.com:8081"));
+  //          callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://localhost:8085","http://xcx.longkangjk.com:8081/dev-api"));
+            callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://localhost:8085","http://111.23.151.15:81/dev-api"));
             callRecord.setCallRecordingUrl(callRecord.getCallRecordingUrl().replace("http://192.168.0.101:8080","http://111.23.151.15:81/dev-api"));
         }
         callRecord.setCreateTime(DateUtils.getNowDate());
@@ -312,5 +313,53 @@ public class CallRecordServiceImpl implements ICallRecordService
     public List<UserCallStatisticsVO> selectUserCallStatisticsList(Map<String, Object> params)
     {
         return callRecordMapper.selectUserCallStatisticsList(params);
+    }
+
+    /**
+     * 查询用户通话统计列表（树形展示）
+     *
+     * @param params 查询参数（支持parentUserId、subAdminUserId、companyUserId、ministerUserId、salesmanUserId、startTime、endTime等）
+     * @return 用户统计数据列表（包含角色信息）
+     */
+    @Override
+    public List<UserCallStatisticsVO> selectUserCallStatisticsTree(Map<String, Object> params)
+    {
+        return callRecordMapper.selectUserCallStatisticsTree(params);
+    }
+
+    /**
+     * 查询公司聚合统计（某子管理员下的各个公司的总统计）
+     *
+     * @param params 查询参数（subAdminUserId, startTime, endTime等）
+     * @return 公司聚合统计列表
+     */
+    @Override
+    public List<UserCallStatisticsVO> selectCompanyAggregateStatistics(Map<String, Object> params)
+    {
+        return callRecordMapper.selectCompanyAggregateStatistics(params);
+    }
+
+    /**
+     * 查询部门聚合统计（某公司下的各个部门的总统计，包括直属业务员）
+     *
+     * @param params 查询参数（companyUserId, startTime, endTime等）
+     * @return 部门聚合统计列表
+     */
+    @Override
+    public List<UserCallStatisticsVO> selectDepartmentAggregateStatistics(Map<String, Object> params)
+    {
+        return callRecordMapper.selectDepartmentAggregateStatistics(params);
+    }
+
+    /**
+     * 查询个人统计（某部门下的各个业务员）
+     *
+     * @param params 查询参数（parentUserId或companyUserId, startTime, endTime等）
+     * @return 业务员个人统计列表
+     */
+    @Override
+    public List<UserCallStatisticsVO> selectPersonStatistics(Map<String, Object> params)
+    {
+        return callRecordMapper.selectPersonStatistics(params);
     }
 }

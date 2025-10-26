@@ -1,6 +1,9 @@
 package com.ruoyi.system.domain;
 
 import java.math.BigDecimal;
+import java.util.Date;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
 import com.ruoyi.common.annotation.Excel;
@@ -8,7 +11,7 @@ import com.ruoyi.common.core.domain.BaseEntity;
 
 /**
  * 通话记录对象 call_record
- * 
+ *
  * @author ruoyi
  * @date 2025-09-30
  */
@@ -63,22 +66,36 @@ public class CallRecord extends BaseEntity
     @Excel(name = "通话录音文件url")
     private String callRecordingUrl;
 
-    public void setId(Long id) 
+    @Excel(name = "创建时间")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private Date createTime;
+
+    @Override
+    public Date getCreateTime() {
+        return createTime;
+    }
+
+    @Override
+    public void setCreateTime(Date createTime) {
+        this.createTime = createTime;
+    }
+
+    public void setId(Long id)
     {
         this.id = id;
     }
 
-    public Long getId() 
+    public Long getId()
     {
         return id;
     }
 
-    public void setUserId(Long userId) 
+    public void setUserId(Long userId)
     {
         this.userId = userId;
     }
 
-    public Long getUserId() 
+    public Long getUserId()
     {
         return userId;
     }
@@ -93,92 +110,92 @@ public class CallRecord extends BaseEntity
         return userName;
     }
 
-    public void setRelationId(Long relationId) 
+    public void setRelationId(Long relationId)
     {
         this.relationId = relationId;
     }
 
-    public Long getRelationId() 
+    public Long getRelationId()
     {
         return relationId;
     }
 
-    public void setTaskId(Long taskId) 
+    public void setTaskId(Long taskId)
     {
         this.taskId = taskId;
     }
 
-    public Long getTaskId() 
+    public Long getTaskId()
     {
         return taskId;
     }
 
-    public void setBatchNo(String batchNo) 
+    public void setBatchNo(String batchNo)
     {
         this.batchNo = batchNo;
     }
 
-    public String getBatchNo() 
+    public String getBatchNo()
     {
         return batchNo;
     }
 
-    public void setCustomerName(String customerName) 
+    public void setCustomerName(String customerName)
     {
         this.customerName = customerName;
     }
 
-    public String getCustomerName() 
+    public String getCustomerName()
     {
         return customerName;
     }
 
-    public void setTags(String tags) 
+    public void setTags(String tags)
     {
         this.tags = tags;
     }
 
-    public String getTags() 
+    public String getTags()
     {
         return tags;
     }
 
-    public void setPhone(String phone) 
+    public void setPhone(String phone)
     {
         this.phone = phone;
     }
 
-    public String getPhone() 
+    public String getPhone()
     {
         return phone;
     }
 
-    public void setConsumptionAmount(BigDecimal consumptionAmount) 
+    public void setConsumptionAmount(BigDecimal consumptionAmount)
     {
         this.consumptionAmount = consumptionAmount;
     }
 
-    public BigDecimal getConsumptionAmount() 
+    public BigDecimal getConsumptionAmount()
     {
         return consumptionAmount;
     }
 
-    public void setCallDuration(Long callDuration) 
+    public void setCallDuration(Long callDuration)
     {
         this.callDuration = callDuration;
     }
 
-    public Long getCallDuration() 
+    public Long getCallDuration()
     {
         return callDuration;
     }
 
-    public void setCallRecordingUrl(String callRecordingUrl) 
+    public void setCallRecordingUrl(String callRecordingUrl)
     {
         this.callRecordingUrl = callRecordingUrl;
     }
 
-    public String getCallRecordingUrl() 
+    public String getCallRecordingUrl()
     {
         return callRecordingUrl;
     }

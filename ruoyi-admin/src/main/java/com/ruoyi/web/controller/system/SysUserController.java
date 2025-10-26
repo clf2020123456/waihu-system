@@ -54,11 +54,17 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysPostService postService;
+    
+    @Autowired
+    private com.ruoyi.system.mapper.SysRoleMapper roleMapper;
+    
+    @Autowired
+    private com.ruoyi.system.mapper.SysUserMapper userMapper;
 
     /**
      * 获取用户列表
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/list")
     public TableDataInfo list(SysUser user)
     {
@@ -74,6 +80,7 @@ public class SysUserController extends BaseController
             List<SysRole> roles = currentUser.getRoles();
             boolean isSubAdmin = roles.stream().anyMatch(role -> role.getRoleId() == 103L);
             boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
+            boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
 
             if (isSubAdmin)
             {
@@ -82,25 +89,24 @@ public class SysUserController extends BaseController
             }
             else if (isCompanyManager)
             {
-                // 公司管理员：查看自己公司下的所有用户（companyUserId = 当前用户ID）
+                // 公司管理员：查看自己公司下的所有用户（使用递归查询从自己开始）
+                user.setCompanyUserId(currentUserId);
+            }
+            else if (isMinister)
+            {
+                // 部长：只能看到自己和自己的下级业务员（使用递归查询从自己开始）
                 user.setCompanyUserId(currentUserId);
             }
             else
             {
-                // 部长或业务员：查看自己所属公司下的所有用户
-                if (currentUser.getCompanyUserId() != null)
-                {
-                    user.setCompanyUserId(currentUser.getCompanyUserId());
-                }
-                else
-                {
-                    // 如果没有所属公司，只能看到自己
-                    user.setUserId(currentUserId);
-                }
+                // 业务员：只能看到自己
+                user.setUserId(currentUserId);
             }
         }
         startPage();
-        List<SysUser> list = userService.selectUserList(user);
+        // 直接使用 Mapper 查询，绕过 Service 的数据权限过滤
+        // 因为我们已经通过 parent_user_id 递归查询来控制权限了
+        List<SysUser> list = userMapper.selectUserList(user);
 
         // 为每个用户添加角色名称
         for (SysUser u : list) {
@@ -115,7 +121,7 @@ public class SysUserController extends BaseController
     }
 
     @Log(title = "用户管理", businessType = BusinessType.EXPORT)
-    @PreAuthorize("@ss.hasPermi('system:user:export')")
+//    @PreAuthorize("@ss.hasPermi('system:user:export')")
     @PostMapping("/export")
     public void export(HttpServletResponse response, SysUser user)
     {
@@ -130,6 +136,7 @@ public class SysUserController extends BaseController
             List<SysRole> roles = currentUser.getRoles();
             boolean isSubAdmin = roles.stream().anyMatch(role -> role.getRoleId() == 103L);
             boolean isCompanyManager = roles.stream().anyMatch(role -> role.getRoleId() == 102L);
+            boolean isMinister = roles.stream().anyMatch(role -> role.getRoleId() == 101L);
 
             if (isSubAdmin)
             {
@@ -138,31 +145,29 @@ public class SysUserController extends BaseController
             }
             else if (isCompanyManager)
             {
-                // 公司管理员：导出自己公司下的所有用户
+                // 公司管理员：导出自己公司下的所有用户（使用递归查询从自己开始）
+                user.setCompanyUserId(currentUserId);
+            }
+            else if (isMinister)
+            {
+                // 部长：只能导出自己和自己的下级业务员（使用递归查询从自己开始）
                 user.setCompanyUserId(currentUserId);
             }
             else
             {
-                // 部长或业务员：导出自己所属公司下的所有用户
-                if (currentUser.getCompanyUserId() != null)
-                {
-                    user.setCompanyUserId(currentUser.getCompanyUserId());
-                }
-                else
-                {
-                    // 如果没有所属公司，只能导出自己
-                    user.setUserId(currentUserId);
-                }
+                // 业务员：只能导出自己
+                user.setUserId(currentUserId);
             }
         }
 
-        List<SysUser> list = userService.selectUserList(user);
+        // 直接使用 Mapper 查询，绕过 Service 的数据权限过滤
+        List<SysUser> list = userMapper.selectUserList(user);
         ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
         util.exportExcel(response, list, "用户数据");
     }
 
     @Log(title = "用户管理", businessType = BusinessType.IMPORT)
-    @PreAuthorize("@ss.hasPermi('system:user:import')")
+//    @PreAuthorize("@ss.hasPermi('system:user:import')")
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
@@ -183,7 +188,7 @@ public class SysUserController extends BaseController
     /**
      * 根据用户编号获取详细信息
      */
-    @PreAuthorize("@ss.hasPermi('system:user:query')")
+//    @PreAuthorize("@ss.hasPermi('system:user:query')")
     @GetMapping(value = { "/", "/{userId}" })
     public AjaxResult getInfo(@PathVariable(value = "userId", required = false) Long userId)
     {
@@ -202,7 +207,8 @@ public class SysUserController extends BaseController
         SysUser currentUser = userService.selectUserById(currentUserId);
         boolean isAdmin = SysUser.isAdmin(currentUserId);
 
-        List<SysRole> roles = roleService.selectRoleAll();
+        // 直接从数据库查询所有角色，不使用数据权限过滤
+        List<SysRole> roles = roleMapper.selectRoleAll();
         List<SysRole> filteredRoles = new ArrayList<>();
 
         // 根据当前用户角色过滤可选角色列表
@@ -217,32 +223,37 @@ public class SysUserController extends BaseController
         {
             // 获取当前用户的角色
             List<SysRole> currentRoles = currentUser.getRoles();
-            boolean isSubAdmin = currentRoles.stream().anyMatch(role -> role.getRoleId() == 103L);
-            boolean isCompanyManager = currentRoles.stream().anyMatch(role -> role.getRoleId() == 102L);
-            boolean isMinister = currentRoles.stream().anyMatch(role -> role.getRoleId() == 101L);
+            
+            // 添加空值检查
+            if (currentRoles != null && !currentRoles.isEmpty())
+            {
+                boolean isSubAdmin = currentRoles.stream().anyMatch(role -> role.getRoleId() == 103L);
+                boolean isCompanyManager = currentRoles.stream().anyMatch(role -> role.getRoleId() == 102L);
+                boolean isMinister = currentRoles.stream().anyMatch(role -> role.getRoleId() == 101L);
 
-            if (isSubAdmin)
-            {
-                // 子管理员：只能新增公司管理员(102)、部长(101)、业务员(2)
-                filteredRoles = roles.stream()
-                    .filter(r -> r.getRoleId() == 102L || r.getRoleId() == 101L || r.getRoleId() == 2L)
-                    .collect(Collectors.toList());
+                if (isSubAdmin)
+                {
+                    // 子管理员：只能新增公司管理员(102)、部长(101)、业务员(2)
+                    filteredRoles = roles.stream()
+                        .filter(r -> r.getRoleId() == 102L || r.getRoleId() == 101L || r.getRoleId() == 2L)
+                        .collect(Collectors.toList());
+                }
+                else if (isCompanyManager)
+                {
+                    // 公司管理员：只能新增部长(101)、业务员(2)
+                    filteredRoles = roles.stream()
+                        .filter(r -> r.getRoleId() == 101L || r.getRoleId() == 2L)
+                        .collect(Collectors.toList());
+                }
+                else if (isMinister)
+                {
+                    // 部长：只能新增业务员(2)
+                    filteredRoles = roles.stream()
+                        .filter(r -> r.getRoleId() == 2L)
+                        .collect(Collectors.toList());
+                }
+                // 业务员没有新增用户权限，返回空列表
             }
-            else if (isCompanyManager)
-            {
-                // 公司管理员：只能新增部长(101)、业务员(2)
-                filteredRoles = roles.stream()
-                    .filter(r -> r.getRoleId() == 101L || r.getRoleId() == 2L)
-                    .collect(Collectors.toList());
-            }
-            else if (isMinister)
-            {
-                // 部长：只能新增业务员(2)
-                filteredRoles = roles.stream()
-                    .filter(r -> r.getRoleId() == 2L)
-                    .collect(Collectors.toList());
-            }
-            // 业务员没有新增用户权限，返回空列表
         }
 
         ajax.put("roles", filteredRoles);
@@ -253,7 +264,7 @@ public class SysUserController extends BaseController
     /**
      * 新增用户
      */
-    @PreAuthorize("@ss.hasPermi('system:user:add')")
+//    @PreAuthorize("@ss.hasPermi('system:user:add')")
     @Log(title = "用户管理", businessType = BusinessType.INSERT)
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysUser user)
@@ -282,133 +293,121 @@ public class SysUserController extends BaseController
         boolean isNewUserMinister = newUserRoleId == 101L;
         boolean isNewUserSalesman = newUserRoleId == 2L;
 
-        // 根据当前用户角色自动设置subAdminUserId和companyUserId
+        // 根据上级用户自动设置companyUserId和subAdminUserId
+        if (user.getParentUserId() != null)
+        {
+            // 获取上级用户信息
+            SysUser parentUser = userService.selectUserById(user.getParentUserId());
+            if (parentUser == null)
+            {
+                return error("新增用户'" + user.getUserName() + "'失败，上级用户不存在");
+            }
+
+            // 获取上级用户的角色
+            List<SysRole> parentRoles = parentUser.getRoles();
+            if (parentRoles != null && !parentRoles.isEmpty())
+            {
+                Long parentRoleId = parentRoles.get(0).getRoleId();
+
+                // 根据上级角色设置companyUserId和subAdminUserId
+                if (parentRoleId == 1L) // 上级是超级管理员
+                {
+                    // 只有子管理员的上级才能是超级管理员
+                    user.setSubAdminUserId(null); // 子管理员的subAdminUserId为null，表示直接归属于超级管理员
+                    user.setCompanyUserId(null);
+                }
+                else if (parentRoleId == 103L) // 上级是子管理员
+                {
+                    user.setSubAdminUserId(user.getParentUserId());
+                    user.setCompanyUserId(null);
+                }
+                else if (parentRoleId == 102L) // 上级是公司管理员
+                {
+                    user.setSubAdminUserId(parentUser.getSubAdminUserId());
+                    user.setCompanyUserId(user.getParentUserId());
+                }
+                else if (parentRoleId == 101L || parentRoleId == 2L) // 上级是部长或业务员
+                {
+                    user.setSubAdminUserId(parentUser.getSubAdminUserId());
+                    user.setCompanyUserId(parentUser.getCompanyUserId());
+                }
+            }
+        }
+        else
+        {
+            // 如果没有选择上级，根据当前用户角色自动设置
+            if (isAdmin)
+            {
+                // 超级管理员新增用户，未选择上级
+                if (isNewUserSubAdmin || isNewUserCompanyManager)
+                {
+                    user.setSubAdminUserId(null);
+                    user.setCompanyUserId(null);
+                }
+                else if (isNewUserMinister || isNewUserSalesman)
+                {
+                    // 部长和业务员必须选择上级
+                    return error("新增用户'" + user.getUserName() + "'失败，必须选择上级");
+                }
+            }
+        }
+
+        // 检查公司管理员的人数限制
+        if (user.getCompanyUserId() != null)
+        {
+            SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
+            if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
+            {
+                SysUser queryUser = new SysUser();
+                queryUser.setCompanyUserId(user.getCompanyUserId());
+                List<SysUser> existingUsers = userService.selectUserList(queryUser);
+                if (existingUsers.size() >= companyUser.getMaxUserCount())
+                {
+                    return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
+                }
+            }
+        }
+
+        // 处理超级管理员新增的特殊情况
         if (isAdmin)
         {
-            // 超级管理员新增用户
-            if (isNewUserSubAdmin || isNewUserCompanyManager)
+            // 超级管理员新增子管理员：子管理员的上级默认为超级管理员，subAdminUserId为null
+            if (isNewUserSubAdmin)
             {
-                // 新增子管理员或公司管理员：subAdminUserId和companyUserId都为null
-                user.setSubAdminUserId(null);
+                user.setParentUserId(currentUserId); // 上级为超级管理员
+                user.setSubAdminUserId(null); // 子管理员的subAdminUserId为null
                 user.setCompanyUserId(null);
-                // 不再强制清空parentUserId，允许公司管理员选择子管理员作为上级
             }
-            else if (isNewUserMinister)
+            else if (isNewUserCompanyManager)
             {
-                // 新增部长：需要选择所属公司管理员
-                if (user.getCompanyUserId() == null)
-                {
-                    return error("新增用户'" + user.getUserName() + "'失败，部长角色必须选择所属公司管理员");
-                }
-                user.setSubAdminUserId(null);
-                // 不再强制清空parentUserId，允许部长选择上级
-
-                // 检查公司管理员的人数限制
-                SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
-                if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
-                {
-                    SysUser queryUser = new SysUser();
-                    queryUser.setCompanyUserId(user.getCompanyUserId());
-                    List<SysUser> existingUsers = userService.selectUserList(queryUser);
-                    if (existingUsers.size() >= companyUser.getMaxUserCount())
-                    {
-                        return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
-                    }
-                }
-            }
-            else if (isNewUserSalesman)
-            {
-                // 新增业务员：需要选择所属公司
-                if (user.getCompanyUserId() == null)
-                {
-                    return error("新增用户'" + user.getUserName() + "'失败，业务员角色必须选择所属公司");
-                }
-                user.setSubAdminUserId(null);
-
-                // 检查公司管理员的人数限制
-                SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
-                if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
-                {
-                    SysUser queryUser = new SysUser();
-                    queryUser.setCompanyUserId(user.getCompanyUserId());
-                    List<SysUser> existingUsers = userService.selectUserList(queryUser);
-                    if (existingUsers.size() >= companyUser.getMaxUserCount())
-                    {
-                        return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
-                    }
-                }
+                // 新增公司管理员：已在上面处理
             }
         }
         else if (isSubAdmin)
         {
-            // 子管理员新增用户：所有新增用户的subAdminUserId都设为当前子管理员ID
-            user.setSubAdminUserId(currentUserId);
-
-            if (isNewUserCompanyManager)
+            // 子管理员新增用户：companyUserId和subAdminUserId已在上面根据parentUserId设置
+            // 如果没有选择上级，则需要处理
+            if (user.getParentUserId() == null)
             {
-                // 新增公司管理员
-                user.setCompanyUserId(null);
-                user.setParentUserId(null);
-            }
-            else if (isNewUserMinister)
-            {
-                // 新增部长：需要选择所属公司管理员
-                if (user.getCompanyUserId() == null)
+                if (isNewUserCompanyManager)
                 {
-                    return error("新增用户'" + user.getUserName() + "'失败，部长角色必须选择所属公司管理员");
+                    // 新增公司管理员，未选择上级，则subAdminUserId设为当前子管理员ID
+                    user.setSubAdminUserId(currentUserId);
+                    user.setCompanyUserId(null);
                 }
-                user.setParentUserId(null);
-
-                // 检查公司管理员的人数限制
-                SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
-                if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
+                else
                 {
-                    SysUser queryUser = new SysUser();
-                    queryUser.setCompanyUserId(user.getCompanyUserId());
-                    List<SysUser> existingUsers = userService.selectUserList(queryUser);
-                    if (existingUsers.size() >= companyUser.getMaxUserCount())
-                    {
-                        return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
-                    }
-                }
-            }
-            else if (isNewUserSalesman)
-            {
-                // 新增业务员：需要选择所属公司
-                if (user.getCompanyUserId() == null)
-                {
-                    return error("新增用户'" + user.getUserName() + "'失败，业务员角色必须选择所属公司");
-                }
-
-                // 检查公司管理员的人数限制
-                SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
-                if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
-                {
-                    SysUser queryUser = new SysUser();
-                    queryUser.setCompanyUserId(user.getCompanyUserId());
-                    List<SysUser> existingUsers = userService.selectUserList(queryUser);
-                    if (existingUsers.size() >= companyUser.getMaxUserCount())
-                    {
-                        return error("新增用户'" + user.getUserName() + "'失败，该公司已达到最大用户数限制：" + companyUser.getMaxUserCount());
-                    }
+                    return error("新增用户'" + user.getUserName() + "'失败，必须选择上级");
                 }
             }
         }
         else if (isCompanyManager)
         {
-            // 公司管理员新增用户：继承subAdminUserId，设置companyUserId为当前用户ID
-            user.setSubAdminUserId(currentUser.getSubAdminUserId());
-            user.setCompanyUserId(currentUserId);
-
-            if (isNewUserMinister)
+            // 公司管理员新增用户：companyUserId和subAdminUserId已在上面根据parentUserId设置
+            // 如果没有选择上级，部长和业务员都必须选择上级
+            if (user.getParentUserId() == null)
             {
-                // 新增部长
-                user.setParentUserId(null);
-            }
-            else if (isNewUserSalesman)
-            {
-                // 新增业务员：上级为可选项
-                // 不强制要求选择上级
+                return error("新增用户'" + user.getUserName() + "'失败，必须选择上级");
             }
 
             // 检查当前公司管理员的人数限制
@@ -425,24 +424,28 @@ public class SysUserController extends BaseController
         }
         else if (isMinister)
         {
-            // 部长新增用户：只能新增业务员，继承subAdminUserId和companyUserId
+            // 部长新增用户：只能新增业务员
             if (!isNewUserSalesman)
             {
                 return error("新增用户'" + user.getUserName() + "'失败，部长只能新增业务员");
             }
 
-            user.setSubAdminUserId(currentUser.getSubAdminUserId());
-            user.setCompanyUserId(currentUser.getCompanyUserId());
-            user.setParentUserId(currentUserId); // 上级设为当前部长
+            // 如果没有选择上级，则上级默认为当前部长自己
+            if (user.getParentUserId() == null)
+            {
+                user.setParentUserId(currentUserId);
+                user.setSubAdminUserId(currentUser.getSubAdminUserId());
+                user.setCompanyUserId(currentUser.getCompanyUserId());
+            }
 
             // 检查公司管理员的人数限制
-            if (currentUser.getCompanyUserId() != null)
+            if (user.getCompanyUserId() != null)
             {
-                SysUser companyUser = userService.selectUserById(currentUser.getCompanyUserId());
+                SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
                 if (companyUser != null && companyUser.getMaxUserCount() != null && companyUser.getMaxUserCount() > 0)
                 {
                     SysUser queryUser = new SysUser();
-                    queryUser.setCompanyUserId(currentUser.getCompanyUserId());
+                    queryUser.setCompanyUserId(user.getCompanyUserId());
                     List<SysUser> existingUsers = userService.selectUserList(queryUser);
                     if (existingUsers.size() >= companyUser.getMaxUserCount())
                     {
@@ -482,7 +485,7 @@ public class SysUserController extends BaseController
     /**
      * 修改用户
      */
-    @PreAuthorize("@ss.hasPermi('system:user:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SysUser user)
@@ -490,12 +493,26 @@ public class SysUserController extends BaseController
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         roleService.checkRoleDataScope(user.getRoleIds());
+        
+        // 获取当前登录用户ID
+        Long currentUserId = getUserId();
+        
+        // 如果是公司管理员修改自己，不允许修改 maxUserCount 和 expiryDate
+        if (user.getUserId().equals(currentUserId))
+        {
+            // 获取原始用户数据
+            SysUser originalUser = userService.selectUserById(user.getUserId());
+            if (originalUser != null)
+            {
+                // 保持原有的 maxUserCount 和 expiryDate，防止公司管理员修改自己的限制
+                user.setMaxUserCount(originalUser.getMaxUserCount());
+                user.setExpiryDate(originalUser.getExpiryDate());
+            }
+        }
 
         // 检查角色
         Long[] roleIds = user.getRoleIds();
         boolean isCompanyManager = false;
-        boolean isMinister = false;
-        boolean isSalesman = false;
 
         if (roleIds != null && roleIds.length > 0)
         {
@@ -506,59 +523,65 @@ public class SysUserController extends BaseController
                     isCompanyManager = true;
                     break;
                 }
-                else if (roleId == 101L) // 部长
-                {
-                    isMinister = true;
-                    break;
-                }
-                else if (roleId == 2L) // 业务员
-                {
-                    isSalesman = true;
-                    break;
-                }
             }
         }
 
-        // 根据角色设置公司和上级关系
-        if (isCompanyManager)
+        // 根据上级用户自动设置companyUserId和subAdminUserId
+        if (user.getParentUserId() != null)
         {
-            // 公司管理员：清空companyUserId，但保留parentUserId（可以选择子管理员作为上级）
-            user.setCompanyUserId(null);
-            // 不再强制清空parentUserId，允许公司管理员选择子管理员作为上级
-        }
-        else if (isMinister)
-        {
-            // 部长：必须选择所属公司
-//            if (user.getCompanyUserId() == null)
-//            {
-//                return error("修改用户'" + user.getUserName() + "'失败，部长角色必须选择所属公司");
-//            }
-
-            SysUser companyUser = userService.selectUserById(user.getCompanyUserId());
-            if (companyUser == null)
+            // 获取上级用户信息
+            SysUser parentUser = userService.selectUserById(user.getParentUserId());
+            if (parentUser == null)
             {
-                return error("修改用户'" + user.getUserName() + "'失败，所属公司用户不存在");
+                return error("修改用户'" + user.getUserName() + "'失败，上级用户不存在");
             }
 
-            // 不再强制清空parentUserId，允许部长选择上级（公司管理员或其他部长）
-        }
-        else if (isSalesman)
-        {
-            // 业务员：必须选择所属公司和上级
-            if (user.getCompanyUserId() == null)
+            // 获取上级用户的角色
+            List<SysRole> parentRoles = parentUser.getRoles();
+            if (parentRoles != null && !parentRoles.isEmpty())
             {
-                return error("修改用户'" + user.getUserName() + "'失败，业务员角色必须选择所属公司");
-            }
-//            if (user.getParentUserId() == null)
-//            {
-//                return error("修改用户'" + user.getUserName() + "'失败，业务员角色必须选择上级");
-//            }
+                Long parentRoleId = parentRoles.get(0).getRoleId();
 
-//            SysUser parentUser = userService.selectUserById(user.getParentUserId());
-//            if (parentUser == null)
-//            {
-//                return error("修改用户'" + user.getUserName() + "'失败，上级用户不存在");
-//            }
+                // 根据上级角色设置companyUserId和subAdminUserId
+                if (parentRoleId == 1L) // 上级是超级管理员
+                {
+                    // 只有子管理员的上级才能是超级管理员
+                    user.setSubAdminUserId(null); // 子管理员的subAdminUserId为null
+                    user.setCompanyUserId(null);
+                }
+                else if (parentRoleId == 103L) // 上级是子管理员
+                {
+                    user.setSubAdminUserId(user.getParentUserId());
+                    if (isCompanyManager)
+                    {
+                        user.setCompanyUserId(null); // 公司管理员的companyUserId为null
+                    }
+                }
+                else if (parentRoleId == 102L) // 上级是公司管理员
+                {
+                    user.setSubAdminUserId(parentUser.getSubAdminUserId());
+                    user.setCompanyUserId(user.getParentUserId());
+                }
+                else if (parentRoleId == 101L || parentRoleId == 2L) // 上级是部长或业务员
+                {
+                    user.setSubAdminUserId(parentUser.getSubAdminUserId());
+                    user.setCompanyUserId(parentUser.getCompanyUserId());
+                }
+            }
+        }
+        else
+        {
+            // 如果没有选择上级
+            if (isCompanyManager)
+            {
+                // 公司管理员没有上级时，清空companyUserId
+                user.setCompanyUserId(null);
+            }
+            else
+            {
+                // 部长和业务员没有上级时，保持原有的companyUserId和subAdminUserId不变
+                // 不做修改，保留原值
+            }
         }
 
         if (user.getDeptId() != null)
@@ -585,7 +608,7 @@ public class SysUserController extends BaseController
     /**
      * 删除用户
      */
-    @PreAuthorize("@ss.hasPermi('system:user:remove')")
+//    @PreAuthorize("@ss.hasPermi('system:user:remove')")
     @Log(title = "用户管理", businessType = BusinessType.DELETE)
     @DeleteMapping("/{userIds}")
     public AjaxResult remove(@PathVariable Long[] userIds)
@@ -600,7 +623,7 @@ public class SysUserController extends BaseController
     /**
      * 重置密码
      */
-    @PreAuthorize("@ss.hasPermi('system:user:resetPwd')")
+//    @PreAuthorize("@ss.hasPermi('system:user:resetPwd')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping("/resetPwd")
     public AjaxResult resetPwd(@RequestBody SysUser user)
@@ -615,7 +638,7 @@ public class SysUserController extends BaseController
     /**
      * 状态修改
      */
-    @PreAuthorize("@ss.hasPermi('system:user:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
     @PutMapping("/changeStatus")
     public AjaxResult changeStatus(@RequestBody SysUser user)
@@ -629,7 +652,7 @@ public class SysUserController extends BaseController
     /**
      * 根据用户编号获取授权角色
      */
-    @PreAuthorize("@ss.hasPermi('system:user:query')")
+//    @PreAuthorize("@ss.hasPermi('system:user:query')")
     @GetMapping("/authRole/{userId}")
     public AjaxResult authRole(@PathVariable("userId") Long userId)
     {
@@ -644,7 +667,7 @@ public class SysUserController extends BaseController
     /**
      * 用户授权角色
      */
-    @PreAuthorize("@ss.hasPermi('system:user:edit')")
+//    @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.GRANT)
     @PutMapping("/authRole")
     public AjaxResult insertAuthRole(Long userId, Long[] roleIds)
@@ -658,7 +681,7 @@ public class SysUserController extends BaseController
     /**
      * 获取部门树列表
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/deptTree")
     public AjaxResult deptTree(SysDept dept)
     {
@@ -736,7 +759,7 @@ public class SysUserController extends BaseController
     /**
      * 获取公司列表（roleId=102的公司管理员用户）
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/companyList")
     public AjaxResult getCompanyList()
     {
@@ -781,7 +804,7 @@ public class SysUserController extends BaseController
     /**
      * 获取子管理员列表（roleId=103的子管理员用户）- 仅超级管理员可用
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/subAdminList")
     public AjaxResult getSubAdminList()
     {
@@ -802,7 +825,7 @@ public class SysUserController extends BaseController
     /**
      * 根据公司ID获取部长列表（roleId=101的部长用户）
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/ministerList/{companyUserId}")
     public AjaxResult getMinisterList(@PathVariable("companyUserId") Long companyUserId)
     {
@@ -817,7 +840,7 @@ public class SysUserController extends BaseController
     /**
      * 根据公司ID获取公司下的所有用户（用于选择上级）
      */
-    @PreAuthorize("@ss.hasPermi('system:user:list')")
+//    @PreAuthorize("@ss.hasPermi('system:user:list')")
     @GetMapping("/companyUserList/{companyUserId}")
     public AjaxResult getCompanyUserList(@PathVariable("companyUserId") Long companyUserId)
     {
@@ -844,7 +867,7 @@ public class SysUserController extends BaseController
     {
         SysUser query = new SysUser();
         query.setRoleId(roleId);
-        
+
         // 根据传入的参数进行过滤
         if (subAdminUserId != null) {
             query.setSubAdminUserId(subAdminUserId);
@@ -855,7 +878,7 @@ public class SysUserController extends BaseController
         if (parentUserId != null) {
             query.setParentUserId(parentUserId);
         }
-        
+
         List<SysUser> userList = userService.selectUserList(query);
         return success(userList);
     }

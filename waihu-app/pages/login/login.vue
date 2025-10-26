@@ -17,7 +17,7 @@
 			<!-- Logo区域 -->
 			<view class="logo-section">
 				<view class="logo-container">
-					<text class="logo-text">外呼系统</text>
+					<text class="logo-text">手机智拨号系统</text>
 					<text class="logo-subtitle">欢迎回来</text>
 				</view>
 			</view>

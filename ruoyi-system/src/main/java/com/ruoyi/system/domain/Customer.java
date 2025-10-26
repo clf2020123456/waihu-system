@@ -19,20 +19,20 @@ public class Customer extends BaseEntity
     /** 客户ID */
     private Long id;
 
+    /** 批次号 */
+    @Excel(name = "批次号", sort = 1)
+    private String batchNo;
+
     /** 客户名称 */
-    @Excel(name = "客户名称")
+    @Excel(name = "客户名称", sort = 2)
     private String customerName;
 
     /** 手机号 */
-    @Excel(name = "手机号")
+    @Excel(name = "手机号", sort = 3)
     private String phone;
 
-    /** 批次号 */
-    @Excel(name = "批次号")
-    private String batchNo;
-
     /** 标签（多个标签用逗号分隔） */
-//    @Excel(name = "标签", readConverterExp = "多=个标签用逗号分隔")
+    @Excel(name = "标签", sort = 4)
     private String tags;
 
     /** 短信状态（0未发送 1已发送 2发送失败） */
@@ -40,7 +40,7 @@ public class Customer extends BaseEntity
     private String smsStatus;
 
     /** 消费金额 */
-    @Excel(name = "消费金额")
+    @Excel(name = "消费金额", sort = 5)
     private BigDecimal consumptionAmount;
 
     /** 所属用户ID */
@@ -52,11 +52,11 @@ public class Customer extends BaseEntity
     private Long groupUserId;
 
     /** 默认短信内容 */
-    @Excel(name = "默认短信内容")
+    @Excel(name = "默认短信内容", sort = 6)
     private String defaultSmsContent;
 
     /** 备注 */
-    @Excel(name = "备注")
+    @Excel(name = "备注", sort = 7)
     private String remark;
 
     public void setId(Long id)

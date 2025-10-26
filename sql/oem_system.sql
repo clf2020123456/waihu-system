@@ -18,8 +18,8 @@ CREATE TABLE `oem_system` (
 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8mb4 COMMENT='OEM贴牌系统管理表';
 
 -- ----------------------------
--- 初始化数据：外呼系统
+-- 初始化数据：手机智拨号系统
 -- ----------------------------
 INSERT INTO `oem_system` (`system_name`, `is_enabled`, `expiry_date`, `status`, `create_by`, `create_time`, `remark`) 
-VALUES ('外呼系统', '1', '2099-12-31 23:59:59', '0', 'admin', NOW(), '内部使用的外呼系统');
+VALUES ('手机智拨号系统', '1', '2099-12-31 23:59:59', '0', 'admin', NOW(), '内部使用的手机智拨号系统');
 

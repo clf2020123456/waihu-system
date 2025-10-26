@@ -34,7 +34,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="batchNo != null  and batchNo != ''"> and batch_no = #{batchNo}</if>
             <if test="tags != null  and tags != ''">
                 <bind name="tagsArray" value="tags.split(',')" />
-                <foreach collection="tagsArray" item="tag" open="and (" close=")" separator=" and ">
+                <foreach collection="tagsArray" item="tag" open="and (" close=")" separator=" or ">
                     tags like concat('%', #{tag}, '%')
                 </foreach>
             </if>
